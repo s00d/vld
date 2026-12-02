@@ -81,6 +81,16 @@ use vld_web::axum::VldJson;
 
 Moved in 0.8: the former per-integration crates (`vld-axum`, `vld-sqlx`, `vld-ts`, …) are modules of these crates; see the [migration guide](https://s00d.github.io/vld/guides/migration).
 
+## AI coding agents
+
+The repository ships an agent skill in [`skills/vld`](https://github.com/s00d/vld/tree/main/skills/vld): the rules an agent should follow with vld (one schema per type, generated JSON Schema / TypeScript, extractors instead of hand parsing, `redact()`, cross-field rules, Laravel handlers) and short references for each area, linking to these docs. Install it with the [skills](https://www.npmjs.com/package/skills) CLI (Claude Code, Codex, Cursor, OpenCode and more; Node.js 22.20+):
+
+```sh
+npx skills add s00d/vld
+```
+
+Details: [AI coding agents](https://s00d.github.io/vld/guides/ai-agents).
+
 ## Minimum supported Rust version
 
 `vld` needs Rust **1.90** with every feature. Some integration features need a newer compiler; see [MSRV.md](https://github.com/s00d/vld/blob/main/MSRV.md).
