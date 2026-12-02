@@ -431,18 +431,20 @@ fn dec_text() -> impl Strategy<Value = (bool, String, String)> {
 
 #[cfg(feature = "decimal")]
 proptest! {
-    /// Given `decimal()` with random `max_scale` / `scale` / `max_precision`
+    /// Given `decimal()` with random `max_scale` / `min_scale` / `scale` / `max_precision`
     /// When a decimal string with random integer and fraction digits (trailing zeros included)
     /// is parsed
     /// Then the scale is the fraction digits as written and the precision the significant digits
     /// (at least the scale): the first failing check in the order `max_scale` (`too_big`,
-    /// origin `scale`), `scale` (`invalid_length`, origin `scale`), `max_precision` (`too_big`,
-    /// origin `precision`) is reported, or the value prints back unchanged; the JSON Schema
-    /// carries `x-maxScale` / `x-scale` / `x-maxPrecision`.
+    /// origin `scale`), `min_scale` (`too_small`, origin `scale`), `scale` (`invalid_length`,
+    /// origin `scale`), `max_precision` (`too_big`, origin `precision`) is reported, or the
+    /// value prints back unchanged; the JSON Schema carries `x-maxScale` / `x-minScale` /
+    /// `x-scale` / `x-maxPrecision`.
     #[test]
     fn decimal_digits_model(
         (neg, int, frac) in dec_text(),
         max_scale in prop::option::of(0u32..6),
+        min_scale in prop::option::of(0u32..6),
         scale in prop::option::of(0u32..6),
         max_precision in prop::option::of(1u32..9),
     ) {
@@ -455,10 +457,12 @@ proptest! {
 
         let mut s = vld::decimal();
         if let Some(n) = max_scale { s = s.max_scale(n); }
+        if let Some(n) = min_scale { s = s.min_scale(n); }
         if let Some(n) = scale { s = s.scale(n); }
         if let Some(n) = max_precision { s = s.max_precision(n); }
         let want = [
             max_scale.filter(|&m| s_len > m).map(|m| IssueCode::TooBig { origin: SizeOrigin::Scale, maximum: json!(m), inclusive: true }),
+            min_scale.filter(|&m| s_len < m).map(|m| IssueCode::TooSmall { origin: SizeOrigin::Scale, minimum: json!(m), inclusive: true }),
             scale.filter(|&n| s_len != n).map(|n| IssueCode::InvalidLength { origin: SizeOrigin::Scale, expected: n as usize }),
             max_precision.filter(|&p| precision > p).map(|p| IssueCode::TooBig { origin: SizeOrigin::Precision, maximum: json!(p), inclusive: true }),
         ]
@@ -478,7 +482,7 @@ proptest! {
         {
             use vld::openapi::JsonSchema;
             let mut want = json!({ "type": ["string", "number"], "format": "decimal" });
-            for (k, v) in [("x-maxScale", max_scale), ("x-scale", scale), ("x-maxPrecision", max_precision)] {
+            for (k, v) in [("x-maxScale", max_scale), ("x-minScale", min_scale), ("x-scale", scale), ("x-maxPrecision", max_precision)] {
                 if let Some(v) = v { want[k] = json!(v); }
             }
             prop_assert_eq!(s.json_schema(), want);

@@ -22,7 +22,7 @@ mod file;
 mod geo;
 #[cfg(feature = "net")]
 mod ip_network;
-mod iso;
+pub(crate) mod iso;
 pub(crate) mod iso4217;
 #[cfg(feature = "decimal")]
 pub(crate) use iso4217::minor_units;

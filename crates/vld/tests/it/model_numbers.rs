@@ -2,7 +2,8 @@
 //!
 //! proptest picks a type (`number()`, `f32()`, `number().int()`, `i8()` …
 //! `u64()`), a list of checks (`min` / `gte`, `max`, `gt`, `lt`, `positive`,
-//! `negative`, `non_negative`, `non_positive`, `multiple_of`, `safe`), and the
+//! `negative`, `non_negative`, `non_positive`, `multiple_of`, `safe`, and for
+//! integers `min_digits` / `max_digits`), `one_of` / `not_one_of`, and the
 //! options `clamp`, `coerce`, `type_error`, `int_error`, `with_messages`, then
 //! an input (integers at and around every bound and type range, `2^53 ± 1`,
 //! `u64::MAX`, fractions, huge floats, numeric / non-numeric strings,
@@ -62,13 +63,27 @@ enum Check {
     NonPositive,
     MultipleOf(i64),
     Safe,
+    /// Integers only: at least `d` digits in `|n|`.
+    MinDigits(u32),
+    /// Integers only: at most `d` digits in `|n|`.
+    MaxDigits(u32),
+}
+
+/// Decimal digits of `|n|` (`0` has one).
+fn digit_count(n: i128) -> u32 {
+    n.unsigned_abs().to_string().len() as u32
+}
+
+/// `10^d - 1`, `None` past `i128` (no bound then).
+fn digits_bound(d: u32) -> Option<i128> {
+    10i128.checked_pow(d).map(|p| p - 1)
 }
 
 impl Check {
     fn key(self) -> &'static str {
         match self {
-            Check::Min(_) | Check::Gte(_) | Check::Gt(_) => "too_small",
-            Check::Max(_) | Check::Lt(_) => "too_big",
+            Check::Min(_) | Check::Gte(_) | Check::Gt(_) | Check::MinDigits(_) => "too_small",
+            Check::Max(_) | Check::Lt(_) | Check::MaxDigits(_) => "too_big",
             Check::Positive => "not_positive",
             Check::Negative => "not_negative",
             Check::NonNegative => "not_non_negative",
@@ -81,10 +96,17 @@ impl Check {
     /// The issue code key of a failure.
     fn code(self) -> &'static str {
         match self {
-            Check::Min(_) | Check::Gte(_) | Check::Gt(_) | Check::Positive | Check::NonNegative => {
-                "too_small"
-            }
-            Check::Max(_) | Check::Lt(_) | Check::Negative | Check::NonPositive => "too_big",
+            Check::Min(_)
+            | Check::Gte(_)
+            | Check::Gt(_)
+            | Check::Positive
+            | Check::NonNegative
+            | Check::MinDigits(_) => "too_small",
+            Check::Max(_)
+            | Check::Lt(_)
+            | Check::Negative
+            | Check::NonPositive
+            | Check::MaxDigits(_) => "too_big",
             Check::MultipleOf(_) => "not_multiple_of",
             Check::Safe => "not_safe_integer",
         }
@@ -99,6 +121,10 @@ impl Check {
             Check::NonNegative => (Some(0.0), None),
             Check::NonPositive => (None, Some(0.0)),
             Check::Safe => (Some(-SAFE), Some(SAFE)),
+            Check::MaxDigits(d) => match digits_bound(d) {
+                Some(m) => (Some(-m as f64), Some(m as f64)),
+                None => (None, None),
+            },
             _ => (None, None),
         }
     }
@@ -122,6 +148,7 @@ impl Check {
                 (q - q.round()).abs() <= 1e-9 * q.abs().max(1.0)
             }
             Check::Safe => (-SAFE..=SAFE).contains(&n),
+            Check::MinDigits(_) | Check::MaxDigits(_) => unreachable!("integers only"),
         }
     }
 
@@ -140,6 +167,8 @@ impl Check {
             Check::MultipleOf(0) => false,
             Check::MultipleOf(v) => n % i128::from(v) == 0,
             Check::Safe => (-SAFE..=SAFE).contains(&n),
+            Check::MinDigits(d) => digit_count(n) >= d,
+            Check::MaxDigits(d) => digit_count(n) <= d,
         }
     }
 }
@@ -157,10 +186,13 @@ struct Spec {
     messages_last: bool,
     /// `one_of(...)` values (`f32()` has none).
     one_of: Option<Vec<i64>>,
+    /// `not_one_of(...)` values (`f32()` has none).
+    not_one_of: Option<Vec<i64>>,
 }
 
-const MESSAGE_KEYS: [&str; 7] = [
+const MESSAGE_KEYS: [&str; 8] = [
     "invalid_enum_value",
+    "excluded_value",
     "too_small",
     "too_big",
     "not_int",
@@ -193,6 +225,9 @@ fn check() -> impl Strategy<Value = Check> {
         Just(Check::NonPositive),
         prop_oneof![Just(0i64), Just(2), Just(3), Just(5)].prop_map(Check::MultipleOf),
         Just(Check::Safe),
+        // 10^10 - 1 is exact in f64 (the model's clamp); 40 digits: no bound.
+        proptest::sample::select(&[1u32, 2, 3, 4, 10, 40][..]).prop_map(Check::MinDigits),
+        proptest::sample::select(&[1u32, 2, 3, 4, 10, 40][..]).prop_map(Check::MaxDigits),
     ]
 }
 
@@ -219,6 +254,10 @@ fn spec() -> impl Strategy<Value = Spec> {
             0.2,
             proptest::sample::subsequence(&[-1i64, 0, 2, 5, 255][..], 1..=3),
         ),
+        proptest::option::weighted(
+            0.2,
+            proptest::sample::subsequence(&[-1i64, 0, 2, 100, 255][..], 1..=3),
+        ),
     )
         .prop_map(
             |(
@@ -227,17 +266,20 @@ fn spec() -> impl Strategy<Value = Spec> {
                 [clamp, coerce, type_error, int_error, messages_last],
                 messages,
                 one_of,
+                not_one_of,
             )| {
-                let one_of = one_of
-                    .filter(|_| ty != Ty::F32)
-                    .map(|vs| match ty.range() {
-                        Some((lo, hi)) => vs
-                            .into_iter()
-                            .filter(|v| (lo..=hi).contains(&i128::from(*v)))
-                            .collect(),
-                        None => vs,
-                    })
-                    .filter(|vs: &Vec<i64>| !vs.is_empty());
+                let values = |vs: Option<Vec<i64>>| {
+                    vs.filter(|_| ty != Ty::F32)
+                        .map(|vs| match ty.range() {
+                            Some((lo, hi)) => vs
+                                .into_iter()
+                                .filter(|v| (lo..=hi).contains(&i128::from(*v)))
+                                .collect(),
+                            None => vs,
+                        })
+                        .filter(|vs: &Vec<i64>| !vs.is_empty())
+                };
+                let (one_of, not_one_of) = (values(one_of), values(not_one_of));
                 // A bound the type cannot hold cannot be passed to its builder.
                 let checks = checks
                     .into_iter()
@@ -253,6 +295,8 @@ fn spec() -> impl Strategy<Value = Spec> {
                         ) => (lo..=hi).contains(&i128::from(*v)),
                         // `f32()` has no `safe()`.
                         (Check::Safe, None) => ty != Ty::F32,
+                        // Digit counts are integer-only.
+                        (Check::MinDigits(_) | Check::MaxDigits(_), None) => false,
                         _ => true,
                     })
                     .collect();
@@ -266,6 +310,7 @@ fn spec() -> impl Strategy<Value = Spec> {
                     messages,
                     messages_last,
                     one_of,
+                    not_one_of,
                 }
             },
         )
@@ -375,6 +420,8 @@ macro_rules! build_int {
                 Check::NonPositive => s.non_positive(),
                 Check::MultipleOf(v) => s.multiple_of(v as $t),
                 Check::Safe => s.safe(),
+                Check::MinDigits(d) => s.min_digits(d),
+                Check::MaxDigits(d) => s.max_digits(d),
             };
         }
         if spec.clamp {
@@ -389,6 +436,10 @@ macro_rules! build_int {
         if let Some(vs) = &spec.one_of {
             let vs: Vec<$t> = vs.iter().map(|v| *v as $t).collect();
             s = s.one_of(&vs);
+        }
+        if let Some(vs) = &spec.not_one_of {
+            let vs: Vec<$t> = vs.iter().map(|v| *v as $t).collect();
+            s = s.not_one_of(&vs);
         }
         let msgs = messages(spec);
         if spec.messages_last {
@@ -424,6 +475,7 @@ macro_rules! build_float {
                 Check::NonPositive => s.non_positive(),
                 Check::MultipleOf(v) => s.multiple_of(v as $t),
                 Check::Safe => $safe(s),
+                Check::MinDigits(_) | Check::MaxDigits(_) => unreachable!("integers only"),
             };
         }
         if spec.clamp {
@@ -447,10 +499,14 @@ fn messages(spec: &Spec) -> impl Fn(&str) -> Option<String> + Send + Sync + 'sta
 fn build(spec: &Spec) -> Erased {
     match spec.ty {
         Ty::F64 => {
-            let base = match &spec.one_of {
-                Some(vs) => vld::number().one_of(&vs.iter().map(|v| *v as f64).collect::<Vec<_>>()),
-                None => vld::number(),
-            };
+            let floats = |vs: &[i64]| vs.iter().map(|v| *v as f64).collect::<Vec<_>>();
+            let mut base = vld::number();
+            if let Some(vs) = &spec.one_of {
+                base = base.one_of(&floats(vs));
+            }
+            if let Some(vs) = &spec.not_one_of {
+                base = base.not_one_of(&floats(vs));
+            }
             build_float!(base, f64, spec, |s: vld::primitives::ZNumber| s.safe())
         }
         Ty::F32 => build_float!(vld::f32(), f32, spec, |_| unreachable!(
@@ -565,6 +621,14 @@ fn one_of_issue(spec: &Spec, matches: impl Fn(i64) -> bool) -> Option<Issue> {
     })
 }
 
+/// The `not_one_of` issue when an excluded value matches.
+fn not_one_of_issue(spec: &Spec, matches: impl Fn(i64) -> bool) -> Option<Issue> {
+    let vs = spec.not_one_of.as_ref()?;
+    vs.iter()
+        .any(|v| matches(*v))
+        .then(|| issue("excluded_value", check_message(spec, "excluded_value")))
+}
+
 fn int_json(n: i128) -> Value {
     match i64::try_from(n) {
         Ok(i) => json!(i),
@@ -597,6 +661,7 @@ fn predict(spec: &Spec, v: &Value) -> Result<Value, Vec<Issue>> {
                 .map(|c| issue(c.code(), check_message(spec, c.key())))
                 .collect();
             failed.extend(one_of_issue(spec, |v| i128::from(v) == n));
+            failed.extend(not_one_of_issue(spec, |v| i128::from(v) == n));
             if !failed.is_empty() {
                 return Err(failed);
             }
@@ -626,6 +691,7 @@ fn predict(spec: &Spec, v: &Value) -> Result<Value, Vec<Issue>> {
                 .map(|c| issue(c.code(), check_message(spec, c.key())))
                 .collect();
             failed.extend(one_of_issue(spec, |v| i128::from(v) == n));
+            failed.extend(not_one_of_issue(spec, |v| i128::from(v) == n));
             if failed.is_empty() {
                 Ok(json!(n as f64))
             } else {
@@ -680,6 +746,7 @@ fn predict(spec: &Spec, v: &Value) -> Result<Value, Vec<Issue>> {
                 .map(|c| issue(c.code(), check_message(spec, c.key())))
                 .collect();
             failed.extend(one_of_issue(spec, |v| v as f64 == f));
+            failed.extend(not_one_of_issue(spec, |v| v as f64 == f));
             if !failed.is_empty() {
                 return Err(failed);
             }
@@ -741,6 +808,8 @@ fn number_json_schema_agrees() {
             && s.ty != Ty::F32
             // `multiple_of(0)` never matches; JSON Schema cannot say so (`multipleOf > 0`).
             && !s.checks.iter().any(|c| matches!(c, Check::MultipleOf(0)))
+            // `x-minDigits` is a vld extension validators ignore.
+            && !s.checks.iter().any(|c| matches!(c, Check::MinDigits(_)))
             && !(s.ty == Ty::Int && v.as_f64().is_some_and(|f| f.fract() == 0.0) && v.as_i64().is_none())
     });
     runner
@@ -781,4 +850,34 @@ proptest! {
             prop_assert_eq!(schema.json_schema(), json!({"type": "number", "minimum": 0.0, "maximum": top}));
         }
     }
+}
+
+/// Given `min_digits(0)` / `max_digits(0)`, when the schema is built, then it panics
+/// (no integer has zero digits).
+#[test]
+fn zero_digit_counts_panic() {
+    assert!(std::panic::catch_unwind(|| vld::i32().min_digits(0)).is_err());
+    assert!(std::panic::catch_unwind(|| vld::u8().max_digits(0)).is_err());
+}
+
+/// Given `max_digits(3)` and `min_digits(2)`, when the JSON Schema is emitted, then
+/// `max_digits` is the bound `±999` and `min_digits` is `x-minDigits`; the issues
+/// carry origin `digits` with the count as the bound.
+#[cfg(feature = "openapi")]
+#[test]
+fn digit_counts_in_json_schema_and_issues() {
+    use vld::openapi::JsonSchema;
+    let s = vld::number().int().max_digits(3).min_digits(2);
+    assert_eq!(
+        s.json_schema(),
+        json!({"type": "integer", "minimum": -999, "maximum": 999, "x-minDigits": 2})
+    );
+    let err = s.parse_value(&json!(-7)).unwrap_err();
+    assert_eq!(err.issues[0].message, "Number must have at least 2 digits");
+    let err = s.parse_value(&json!(1000)).unwrap_err();
+    assert_eq!(err.issues[0].message, "Number must have at most 3 digits");
+    assert_eq!(
+        vld::number().not_one_of(&[1.5]).json_schema(),
+        json!({"type": "number", "not": {"enum": [1.5]}})
+    );
 }

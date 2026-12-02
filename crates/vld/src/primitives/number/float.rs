@@ -28,6 +28,8 @@ pub struct ZNumber {
     pub(super) clamp: bool,
     /// `one_of(...)`: the allowed values.
     one_of: Option<Vec<Num>>,
+    /// `not_one_of(...)`: the excluded values.
+    not_one_of: Option<Vec<Num>>,
     custom_type_error: Option<String>,
     messages: crate::primitives::Messages,
 }
@@ -40,12 +42,13 @@ impl ZNumber {
             coerce: false,
             clamp: false,
             one_of: None,
+            not_one_of: None,
             custom_type_error: None,
             messages: None,
         }
     }
 
-    fn push(mut self, kind: Kind) -> Self {
+    pub(super) fn push(mut self, kind: Kind) -> Self {
         self.checks.push(NumberCheck { kind, msg: None });
         self
     }
@@ -67,7 +70,8 @@ impl ZNumber {
     /// Override error messages in bulk by check key.
     ///
     /// The closure receives the check key (e.g. `"too_small"`, `"too_big"`,
-    /// `"not_positive"`, `"not_multiple_of"`, `"not_safe"`)
+    /// `"not_positive"`, `"not_multiple_of"`, `"not_safe"`, `"invalid_enum_value"`,
+    /// `"excluded_value"`)
     /// and should return `Some(new_message)` to replace, or `None` to keep the original.
     ///
     /// The closure is consulted when an issue is built, so it covers checks
@@ -205,6 +209,24 @@ impl ZNumber {
         self
     }
 
+    /// Must not equal any of `values` (`excluded_value`; JSON Schema
+    /// `not: {enum}`). Laravel's `not_in`.
+    ///
+    /// ```
+    /// use vld::prelude::*;
+    /// let ratio = vld::number().not_one_of(&[0.0, 1.0]);
+    /// assert_eq!(ratio.parse("0.5").unwrap(), 0.5);
+    /// assert_eq!(ratio.parse("1").unwrap_err().issues[0].code.key(), "excluded_value");
+    /// ```
+    pub fn not_one_of(self, values: &[f64]) -> Self {
+        self.not_one_of_n(values.iter().map(|v| Num::F(*v)).collect())
+    }
+
+    pub(super) fn not_one_of_n(mut self, values: Vec<Num>) -> Self {
+        self.not_one_of = Some(values);
+        self
+    }
+
     /// Clamp values outside the inclusive bounds (`min` / `max`,
     /// `non_negative` / `non_positive`, `safe`) to the bound instead of failing.
     /// Integer schemas also saturate to their type (`u8`: `0..=255`), `f32`
@@ -296,6 +318,17 @@ impl ZNumber {
                 options: options.iter().map(ToString::to_string).collect(),
             };
             let msg = self.messages.as_ref().and_then(|f| f("invalid_enum_value"));
+            errors
+                .issues
+                .push(ValidationIssue::with_override(code, msg.as_ref()).with_received(value));
+        }
+        if let Some(options) = &self.not_one_of
+            && options.iter().any(|o| n.cmp(*o) == Some(Ordering::Equal))
+        {
+            let code = IssueCode::ExcludedValue {
+                options: options.iter().map(ToString::to_string).collect(),
+            };
+            let msg = self.messages.as_ref().and_then(|f| f("excluded_value"));
             errors
                 .issues
                 .push(ValidationIssue::with_override(code, msg.as_ref()).with_received(value));
@@ -395,6 +428,22 @@ impl ZNumber {
         }
         if let Some(options) = &self.one_of {
             schema["enum"] = options.iter().map(|o| o.json()).collect();
+        }
+        if let Some(options) = &self.not_one_of {
+            schema["not"] =
+                serde_json::json!({ "enum": options.iter().map(|o| o.json()).collect::<Vec<_>>() });
+        }
+        // `min_digits` has no standard keyword (`max_digits` is folded into the bounds).
+        if let Some(d) = self
+            .checks
+            .iter()
+            .filter_map(|c| match c.kind {
+                Kind::MinDigits(d) => Some(d),
+                _ => None,
+            })
+            .max()
+        {
+            schema["x-minDigits"] = d.into();
         }
         schema
     }

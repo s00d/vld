@@ -122,9 +122,16 @@ pub(crate) fn temporal_formats(obj: &Map<String, Value>) -> Vec<String> {
     {
         return vec![f.clone()];
     }
-    let bounded = ["formatMinimum", "formatMaximum", "x-past", "x-future"]
-        .iter()
-        .any(|k| obj.contains_key(*k));
+    let bounded = [
+        "formatMinimum",
+        "formatMaximum",
+        "x-past",
+        "x-future",
+        "x-todayOrAfter",
+        "x-todayOrBefore",
+    ]
+    .iter()
+    .any(|k| obj.contains_key(*k));
     if fmts.is_empty() && bounded {
         return ["date-time", "date", "time"].map(String::from).to_vec();
     }
@@ -234,13 +241,11 @@ fn format_schema(fmt: &str) -> Option<crate::primitives::ZString> {
 
 // ──────────────────────────────── dates ──────────────────────────────────
 
-/// Seconds since the Unix epoch (or of the day, for `time`) plus nanoseconds.
-pub(crate) type Instant = (i64, u32);
+pub(crate) use crate::primitives::iso::{DAY, Instant, civil, instant};
 
-pub(crate) const DAY: i64 = 86_400;
-
-/// `formatMinimum` / `formatMaximum` (inclusive) and `x-past` / `x-future`
-/// (a two-day margin around "now", so a value stays valid for a while).
+/// `formatMinimum` / `formatMaximum` (inclusive), `x-past` / `x-future` and
+/// `x-todayOrBefore` / `x-todayOrAfter` (a two-day margin around "now", so a
+/// value stays valid for a while).
 pub(crate) fn temporal_bounds(
     fmt: &str,
     obj: &Map<String, Value>,
@@ -255,11 +260,12 @@ pub(crate) fn temporal_bounds(
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as i64);
-        if obj.get("x-past").and_then(Value::as_bool) == Some(true) {
+        let flag = |k: &str| obj.get(k).and_then(Value::as_bool) == Some(true);
+        if flag("x-past") || flag("x-todayOrBefore") {
             let p = (now - 2 * DAY, 0);
             hi = Some(hi.map_or(p, |h| h.min(p)));
         }
-        if obj.get("x-future").and_then(Value::as_bool) == Some(true) {
+        if flag("x-future") || flag("x-todayOrAfter") {
             let f = (now + 2 * DAY, 0);
             lo = Some(lo.map_or(f, |l| l.max(f)));
         }
@@ -267,93 +273,9 @@ pub(crate) fn temporal_bounds(
     (lo, hi)
 }
 
-/// Parse a `date` / `date-time` / `time` string; a date-time without an
-/// offset counts as UTC.
-pub(crate) fn instant(fmt: &str, s: &str) -> Option<Instant> {
-    if !s.is_ascii() {
-        return None;
-    }
-    match fmt {
-        "date" => Some((days(s)? * DAY, 0)),
-        "time" => time_of_day(s),
-        "date-time" => {
-            let (date, rest) = s.split_at_checked(10)?;
-            let rest = rest.strip_prefix(['T', 't', ' '])?;
-            let (time, offset) = match rest.strip_suffix(['Z', 'z']) {
-                Some(t) => (t, 0),
-                None => match rest
-                    .len()
-                    .checked_sub(6)
-                    .and_then(|i| rest.split_at_checked(i))
-                {
-                    Some((t, o)) if o.starts_with(['+', '-']) && o.as_bytes()[3] == b':' => {
-                        let h: i64 = o[1..3].parse().ok()?;
-                        let m: i64 = o[4..].parse().ok()?;
-                        let sign = if o.starts_with('-') { -1 } else { 1 };
-                        (t, sign * (h * 3600 + m * 60))
-                    }
-                    _ => (rest, 0),
-                },
-            };
-            let (secs, nanos) = time_of_day(time)?;
-            Some((days(date)? * DAY + secs - offset, nanos))
-        }
-        _ => None,
-    }
-}
-
-/// Days since 1970-01-01 of a `YYYY-MM-DD` date.
-fn days(s: &str) -> Option<i64> {
-    let b = s.as_bytes();
-    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
-        return None;
-    }
-    let y: i64 = s[..4].parse().ok()?;
-    let m: i64 = s[5..7].parse().ok()?;
-    let d: i64 = s[8..].parse().ok()?;
-    // Howard Hinnant's days_from_civil.
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let mp = (m + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    Some(era * 146_097 + doe - 719_468)
-}
-
-/// `YYYY-MM-DD` of days since 1970-01-01 (Hinnant's civil_from_days).
-pub(crate) fn civil(z: i64) -> String {
-    let z = z + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    format!("{y:04}-{m:02}-{d:02}")
-}
-
 /// `HH:MM:SS` of seconds of the day.
 pub(crate) fn hms(secs: i64) -> String {
     format!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60)
-}
-
-/// `HH:MM[:SS[.frac]]` → (seconds of day, nanoseconds).
-fn time_of_day(s: &str) -> Option<Instant> {
-    let mut parts = s.splitn(3, ':');
-    let h: i64 = parts.next()?.parse().ok()?;
-    let m: i64 = parts.next()?.parse().ok()?;
-    let (sec, nanos) = match parts.next() {
-        None => (0, 0),
-        Some(rest) => {
-            let (sec, frac) = rest.split_once('.').unwrap_or((rest, ""));
-            let digits: String = frac.chars().chain(std::iter::repeat('0')).take(9).collect();
-            (sec.parse().ok()?, digits.parse().ok()?)
-        }
-    };
-    Some((h * 3600 + m * 60 + sec, nanos))
 }
 
 // ─────────────────────────────── values ──────────────────────────────────

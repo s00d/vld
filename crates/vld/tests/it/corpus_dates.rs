@@ -112,6 +112,45 @@ macro_rules! backend_suite {
                 assert_eq!(msg(date().future_msg("future only"), "1900-01-01"), "future only");
             }
 
+            /// Given `date().today_or_after()` / `today_or_before()` (and their `_msg` forms)
+            /// When dates at least two days away from today (UTC) are parsed
+            /// Then the side of today is accepted, the other side is `too_small` / `too_big`
+            /// (origin `date`) with today's `YYYY-MM-DD` as the bound, shown in the message; a
+            /// custom message replaces it; the JSON Schema carries `x-todayOrAfter` /
+            /// `x-todayOrBefore`.
+            #[test]
+            fn today_bounds() {
+                let after = date().today_or_after();
+                let before = date().today_or_before();
+                assert!(after.parse_value(&json!("2999-01-01")).is_ok());
+                assert!(before.parse_value(&json!("1900-01-01")).is_ok());
+                let err = after.parse_value(&json!("1900-01-01")).unwrap_err();
+                let IssueCode::TooSmall { origin: SizeOrigin::Date, minimum, inclusive: true } = &err.issues[0].code else {
+                    panic!("{err}");
+                };
+                let today = minimum.as_str().unwrap();
+                assert!(date().parse_value(&json!(today)).is_ok(), "{today}");
+                assert!(today > "2020-01-01" && today < "2999-01-01", "{today}");
+                assert!(err.issues[0].message.contains(today), "{err}");
+                assert!(matches!(
+                    first(before.parse_value(&json!("2999-01-01"))),
+                    IssueCode::TooBig { origin: SizeOrigin::Date, .. }
+                ));
+                let both = date().today_or_after().today_or_before();
+                assert_eq!(issues(&both.parse_value(&json!("1900-01-01")).unwrap_err()), root("too_small"));
+                let msg = |s: vld::$backend::ZDate, v: &str| s.parse_value(&json!(v)).unwrap_err().issues[0].message.clone();
+                assert_eq!(msg(date().today_or_after_msg("not before today"), "1900-01-01"), "not before today");
+                assert_eq!(msg(date().today_or_before_msg("not after today"), "2999-01-01"), "not after today");
+                #[cfg(feature = "openapi")]
+                {
+                    use vld::openapi::JsonSchema;
+                    assert_eq!(
+                        both.json_schema(),
+                        json!({"type": "string", "format": "date", "x-todayOrAfter": true, "x-todayOrBefore": true})
+                    );
+                }
+            }
+
             /// Given `datetime()`, bare and with every timezone policy, bounds and relative checks
             /// When RFC 3339 timestamps (offsets, fractions, lower-case `t`/`z`, naive), near-misses
             /// and timestamps near the edges of the representable range are parsed

@@ -605,6 +605,7 @@ fn candidate_keys() -> Vec<String> {
         SizeOrigin::Contains,
         SizeOrigin::Scale,
         SizeOrigin::Precision,
+        SizeOrigin::Digits,
     ];
     let validations = [
         Email,
@@ -825,6 +826,7 @@ fn every_code_has_a_template_in_every_language() {
         SizeOrigin::ImageHeight,
         SizeOrigin::Port,
         SizeOrigin::Contains,
+        SizeOrigin::Digits,
     ] {
         for base in ["too_small", "too_big"] {
             assert!(

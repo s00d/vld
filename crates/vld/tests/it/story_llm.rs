@@ -300,7 +300,8 @@ fn value_negations_become_notes() {
         .field(
             "slug",
             vld::string().not_starts_with("_").not_ends_with("-"),
-        );
+        )
+        .field("port", vld::u16().not_one_of(&[22]).min_digits(2));
     for p in [
         Provider::OpenAiStrict,
         Provider::Anthropic,
@@ -316,6 +317,11 @@ fn value_negations_become_notes() {
         );
         let slug = out["properties"]["slug"]["description"].as_str().unwrap();
         assert_eq!(slug, "not matching ^_; not matching -$", "{p:?}");
+        let port = &out["properties"]["port"];
+        assert!(port.get("not").is_none(), "{p:?}: {out}");
+        let notes = port["description"].as_str().unwrap();
+        assert!(notes.contains("not one of 22"), "{p:?}: {notes}");
+        assert!(notes.contains("minDigits"), "{p:?}: {notes}");
     }
     let generic = req.llm_schema(Provider::Generic).unwrap();
     assert_eq!(

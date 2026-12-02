@@ -413,6 +413,34 @@ fn node_cases() -> Vec<Case> {
             vld::string().min(4).require_letter(),
             s(&["abc1", "1234", "é123", "12345!"]),
         ),
+        case(
+            vld::i64().not_one_of(&[0, 7]).min_digits(2).max_digits(3),
+            vec![
+                json!(10),
+                json!(-10),
+                json!(999),
+                json!(-999),
+                json!(1000),
+                json!(9),
+                json!(-9),
+                json!(0),
+                json!(7),
+            ],
+        ),
+        case(
+            vld::number().not_one_of(&[1.5, 2.0]),
+            vec![json!(1.5), json!(2), json!(2.5), json!("1.5")],
+        ),
+        #[cfg(feature = "chrono")]
+        case(
+            vld::chrono::date().today_or_after(),
+            s(&["2999-01-01", "1900-01-01", "2000-02-30"]),
+        ),
+        #[cfg(feature = "chrono")]
+        case(
+            vld::chrono::date().today_or_before(),
+            s(&["2999-01-01", "1900-01-01"]),
+        ),
         case(animal(), animal_samples()),
         Case {
             zod: <Shape as vld::ts::ToZod>::to_zod(),

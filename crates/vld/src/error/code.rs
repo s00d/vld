@@ -50,6 +50,8 @@ pub enum SizeOrigin {
     Scale,
     /// Significant digits of a decimal (`decimal().max_precision(p)`).
     Precision,
+    /// Decimal digits of an integer's absolute value (`min_digits` / `max_digits`; `0` has one).
+    Digits,
 }
 
 impl SizeOrigin {
@@ -76,6 +78,7 @@ impl SizeOrigin {
             SizeOrigin::Contains => "contains",
             SizeOrigin::Scale => "scale",
             SizeOrigin::Precision => "precision",
+            SizeOrigin::Digits => "digits",
         }
     }
 }
@@ -1198,6 +1201,7 @@ mod tests {
             ImageHeight,
             Port,
             Contains,
+            Digits,
         ] {
             for base in ["too_small", "too_big"] {
                 let key = format!("{}.{}", base, o.key());

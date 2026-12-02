@@ -1487,6 +1487,18 @@ fn constraint_acts(t: Target, ty: &str, schema: &Value, format_in_base: bool) ->
                     ));
                 }
             }
+            // `YYYY-MM-DD` compares lexically; today is the UTC date, as in vld.
+            for (key, op, word) in [
+                ("x-todayOrAfter", ">=", "today or later"),
+                ("x-todayOrBefore", "<=", "today or earlier"),
+            ] {
+                if schema.get(key).and_then(Value::as_bool) == Some(true) {
+                    acts.push(check(
+                        &format!("(s) => s {} new Date().toISOString().slice(0, 10)", op),
+                        &format!("Must be {}", word),
+                    ));
+                }
+            }
         }
         "number" | "integer" => {
             for (key, zod, valibot) in [
@@ -1499,6 +1511,12 @@ fn constraint_acts(t: Target, ty: &str, schema: &Value, format_in_base: bool) ->
                 if let Some(n) = schema.get(key).and_then(Value::as_f64) {
                     acts.push(t.act(zod, valibot, format_number(n)));
                 }
+            }
+            if let Some(d) = u64_of("x-minDigits") {
+                acts.push(check(
+                    &format!("(n) => Math.abs(Math.trunc(n)).toString().length >= {}", d),
+                    &format!("Must have at least {} digits", d),
+                ));
             }
         }
         "array" => {

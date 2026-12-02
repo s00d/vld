@@ -443,6 +443,21 @@ fn exact_schemas_of_types() {
         vld::u8().json_schema(),
         json!({"type": "integer", "format": "uint8", "minimum": 0, "maximum": 255})
     );
+    // Laravel-style number rules: `not` enum, `max_digits` as bounds, `x-minDigits`.
+    assert_eq!(
+        vld::u16()
+            .not_one_of(&[22, 25])
+            .max_digits(3)
+            .min_digits(2)
+            .json_schema(),
+        json!({"type": "integer", "format": "uint16", "minimum": 0, "maximum": 999,
+               "not": {"enum": [22, 25]}, "x-minDigits": 2})
+    );
+    #[cfg(feature = "decimal")]
+    assert_eq!(
+        vld::decimal().min_scale(2).max_scale(4).json_schema(),
+        json!({"type": ["string", "number"], "format": "decimal", "x-minScale": 2, "x-maxScale": 4})
+    );
     assert_eq!(
         vld::i16().min(-10).json_schema(),
         json!({"type": "integer", "format": "int16", "minimum": -10, "maximum": 32767})
@@ -823,6 +838,12 @@ const KNOWN_DIVERGENCES: &[(&str, &str, bool, &str)] = &[
         false,
         "custom format `alpha-unicode`: jsonschema ignores unknown formats",
     ),
+    (
+        "min_digits",
+        "-5",
+        false,
+        "`x-minDigits` is a vld extension (not enforced)",
+    ),
 ];
 
 fn cases() -> Vec<Case> {
@@ -1102,6 +1123,21 @@ fn cases() -> Vec<Case> {
             "digits",
             vld::string().digits(3),
             vec![json!("123"), json!("12")],
+        ),
+        case(
+            "number_not_one_of",
+            vld::number().not_one_of(&[1.0, 2.5]),
+            vec![json!(1), json!(1.0), json!(2.5), json!(3)],
+        ),
+        case(
+            "max_digits",
+            vld::i32().max_digits(2),
+            vec![json!(99), json!(-99), json!(100), json!(-100), json!(0)],
+        ),
+        case(
+            "min_digits",
+            vld::i32().min_digits(2),
+            vec![json!(10), json!(-10), json!(-5)],
         ),
     ]
 }

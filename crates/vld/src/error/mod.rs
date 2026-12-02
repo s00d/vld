@@ -60,7 +60,7 @@
 //! Origins ([`SizeOrigin::key`]): `string`, `number`, `decimal`, `array`,
 //! `tuple`, `set`, `record`, `object`, `bytes`, `date`, `datetime`, `time`,
 //! `duration`, `file`, `image_width`, `image_height`, `port`, `contains`,
-//! `scale`, `precision`.
+//! `scale`, `precision`, `digits`.
 //!
 //! `invalid_type`'s `expected` / `received` are stable type keys
 //! (`string`, `number`, `integer`, `boolean`, `array`, `object`, `null`,

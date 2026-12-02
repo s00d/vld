@@ -350,8 +350,8 @@ impl<R: Rng> FakeGen<R> {
 
         match ty {
             "string" => self.gen_string(obj, hint),
-            "integer" => self.gen_integer(obj, hint),
-            "number" => self.gen_number(obj, hint),
+            "integer" => self.gen_numeric(obj, hint, Self::gen_integer),
+            "number" => self.gen_numeric(obj, hint, Self::gen_number),
             "boolean" => self.gen_boolean(),
             "array" => self.gen_array(obj, hint),
             "object" => self.gen_object(obj, hint),
@@ -1296,8 +1296,8 @@ impl<R: Rng> FakeGen<R> {
     }
 
     /// Decimal string honouring vld's `x-minDecimal` / `x-maxDecimal` (and
-    /// the exclusive forms), `x-scale` / `x-maxScale` (fraction digits, as
-    /// written) and `x-maxPrecision` (total digits).
+    /// the exclusive forms), `x-scale` / `x-maxScale` / `x-minScale` (fraction
+    /// digits, as written) and `x-maxPrecision` (total digits).
     fn gen_decimal(&mut self, obj: &Map<String, Value>) -> String {
         let bound = |k: &str| {
             obj.get(k).and_then(|v| {
@@ -1309,7 +1309,9 @@ impl<R: Rng> FakeGen<R> {
         let digits = |k: &str| obj.get(k).and_then(Value::as_u64).map(|d| d.min(18) as i32);
         let exact = digits("x-scale");
         let precision = digits("x-maxPrecision");
-        let mut scale = exact.unwrap_or_else(|| digits("x-maxScale").map_or(2, |m| m.min(2)));
+        let min_scale = digits("x-minScale").unwrap_or(0);
+        let mut scale =
+            exact.unwrap_or_else(|| digits("x-maxScale").map_or(2, |m| m.min(2)).max(min_scale));
         if exact.is_none() {
             scale = scale.min(precision.unwrap_or(scale));
         }
@@ -1720,6 +1722,23 @@ impl<R: Rng> FakeGen<R> {
             }
         }
 
+        // `x-minDigits`: |n| >= 10^(d-1), on the positive side when it fits.
+        if let Some(d) = obj
+            .get("x-minDigits")
+            .and_then(Value::as_u64)
+            .filter(|d| *d > 1)
+        {
+            let m = u32::try_from(d - 1)
+                .ok()
+                .and_then(|e| 10i128.checked_pow(e))
+                .unwrap_or(i128::MAX);
+            if hi.is_none_or(|h| h >= m) {
+                lo = Some(lo.map_or(m, |l| l.max(m)));
+            } else if lo.is_none_or(|l| l <= -m) {
+                hi = Some(hi.map_or(-m, |h| h.min(-m)));
+            }
+        }
+
         // A realistic range for known field names, when the schema leaves
         // one side open and the two ranges overlap.
         let hinted = hint
@@ -1757,6 +1776,29 @@ impl<R: Rng> FakeGen<R> {
         }
 
         int_json(self.rng.gen_range(lo..=hi))
+    }
+
+    /// A number for `obj`; a value matching the schema's `not` (`not_one_of`)
+    /// is regenerated.
+    fn gen_numeric(
+        &mut self,
+        obj: &Map<String, Value>,
+        hint: Option<&str>,
+        generate: fn(&mut Self, &Map<String, Value>, Option<&str>) -> Value,
+    ) -> Value {
+        let Some(not) = obj.get("not") else {
+            return generate(self, obj, hint);
+        };
+        let mut last = Value::Null;
+        // ponytail: generate-and-test, like `gen_string`; an unsatisfiable `not` ends in the last try.
+        for _ in 0..40 {
+            let v = generate(self, obj, hint);
+            if !constraints::matches_value_only(not, &v) {
+                return v;
+            }
+            last = v;
+        }
+        last
     }
 
     // ═══════════════════════════════════════════════════════════════════════

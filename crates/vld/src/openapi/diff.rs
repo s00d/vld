@@ -137,8 +137,8 @@ impl fmt::Display for SchemaDiff {
 /// `uniqueItems`, `items`, `prefixItems`, `contains`, `propertyNames`,
 /// `additionalProperties`, `formatMinimum` / `formatMaximum`, `anyOf` /
 /// `oneOf` / `allOf`, `$ref`, and the `x-min*` / `x-max*` /
-/// `x-exclusiveMin*` / `x-exclusiveMax*` bounds and `x-past` / `x-future`
-/// flags emitted by `vld`. Stricter = breaking (see the module docs).
+/// `x-exclusiveMin*` / `x-exclusiveMax*` bounds and `x-past` / `x-future` /
+/// `x-todayOrAfter` / `x-todayOrBefore` flags emitted by `vld`. Stricter = breaking (see the module docs).
 pub fn diff_schemas(old: &Value, new: &Value) -> SchemaDiff {
     let mut changes = Vec::new();
     diff_value(old, new, "", &mut changes);
@@ -213,7 +213,13 @@ fn diff_value(old: &Value, new: &Value, path: &str, changes: &mut Vec<SchemaChan
     diff_string_bound(old, new, path, "formatMaximum", false, changes);
     diff_multiple_of(old, new, path, changes);
     diff_const(old, new, path, changes);
-    for flag in ["uniqueItems", "x-past", "x-future"] {
+    for flag in [
+        "uniqueItems",
+        "x-past",
+        "x-future",
+        "x-todayOrAfter",
+        "x-todayOrBefore",
+    ] {
         diff_flag(old, new, path, flag, changes);
     }
 

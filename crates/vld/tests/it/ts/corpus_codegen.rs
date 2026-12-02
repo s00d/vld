@@ -783,6 +783,39 @@ fn rows() -> Vec<(Value, Vec<(Target, Want)>)> {
                 (Zod, Has("Date.parse(s) > Date.now()")),
             ],
         ),
+        (
+            json!({"type": "string", "format": "date", "x-todayOrAfter": true, "x-todayOrBefore": true}),
+            vec![
+                (
+                    Zod,
+                    Has(
+                        r#".refine((s) => s >= new Date().toISOString().slice(0, 10), "Must be today or later")"#,
+                    ),
+                ),
+                (
+                    Valibot,
+                    Has("(s) => s <= new Date().toISOString().slice(0, 10)"),
+                ),
+            ],
+        ),
+        // Laravel-style number rules: `max_digits` is the bounds, `min_digits` a check.
+        (
+            vld::i32()
+                .max_digits(3)
+                .min_digits(2)
+                .not_one_of(&[10])
+                .json_schema(),
+            vec![
+                (Zod, Has(".min(-999).max(999)")),
+                (
+                    Zod,
+                    Has(
+                        r#".refine((n) => Math.abs(Math.trunc(n)).toString().length >= 2, "Must have at least 2 digits")"#,
+                    ),
+                ),
+                (Zod, Has("[10].some(")),
+            ],
+        ),
         // vld's naive-allowed date-time: siblings apply to every branch
         (
             json!({"type": "string", "anyOf": [{"format": "date-time"}, {"pattern": "^a$"}], "x-past": true}),

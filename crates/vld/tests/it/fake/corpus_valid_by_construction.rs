@@ -123,6 +123,11 @@ fn numbers() {
         "tiny" => vld::number().min(0.001).max(0.002); "tiny_open" => vld::number().gt(0.0).lt(0.001);
         "neg_max" => vld::number().max(-5.5); "big_min" => vld::number().min(10_000.0);
         "decimal" => vld::decimal();
+        "min_digits" => vld::u32().min_digits(6); "min_digits_neg" => vld::i32().max(0).min_digits(3);
+        "max_digits" => vld::i64().max_digits(2); "digits_window" => n().min_digits(3).max_digits(4);
+        // Generate-and-test: half the range excluded, 40 tries (miss chance 2^-40).
+        "not_one_of_int" => vld::u8().max(1).not_one_of(&[0]);
+        "not_one_of_float" => vld::number().multiple_of(1.0).min(0.0).max(3.0).not_one_of(&[0.0, 1.0]);
     }
 }
 
@@ -162,6 +167,8 @@ fn dates_with_bounds() {
         "datetime_past" => vld::chrono::datetime().past(), past();
         "datetime_future" => vld::chrono::datetime().future(), future();
         "date_future_max" => vld::chrono::date().future().max("2999-01-01"), future();
+        "date_today_or_after" => vld::chrono::date().today_or_after(), json!({"x-todayOrAfter": true});
+        "date_today_or_before" => vld::chrono::date().today_or_before(), json!({"x-todayOrBefore": true});
         "duration" => vld::duration();
     }
 }
@@ -261,6 +268,8 @@ fn units_ranges_and_timestamps() {
         "decimal_scale0" => vld::decimal().max_scale(0);
         "decimal_scale3_exact" => vld::decimal().scale(3);
         "decimal_precision" => vld::decimal().max_precision(4).max_scale(2);
+        "decimal_min_scale" => vld::decimal().min_scale(3).max_scale(4);
+        "decimal_min_scale_only" => vld::decimal().min_scale(3);
         "decimal_precision_exact" => vld::decimal().scale(2).max_precision(3);
         "decimal_exclusive" => vld::decimal().gt("0").lt("0.05").max_scale(2);
         "decimal_negative" => vld::decimal().negative().max_scale(1);

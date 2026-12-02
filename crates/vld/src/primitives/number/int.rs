@@ -4,7 +4,7 @@ use std::marker::PhantomData;
 use crate::error::{IssueCode, SizeOrigin, VldError, issue_error};
 use crate::schema::VldSchema;
 
-use super::{Num, ZNumber};
+use super::{Kind, Num, ZNumber};
 
 mod sealed {
     pub trait Sealed {}
@@ -179,6 +179,49 @@ impl<T: IntType> ZInteger<T> {
     /// ```
     pub fn one_of(self, values: &[T]) -> Self {
         self.with(|n| n.one_of_n(values.iter().map(|v| Num::I(v.to_i128())).collect()))
+    }
+
+    /// Must not equal any of `values`; see [`ZNumber::not_one_of`].
+    ///
+    /// ```
+    /// use vld::prelude::*;
+    /// let port = vld::u16().not_one_of(&[22, 25]);
+    /// assert!(port.parse("8080").is_ok());
+    /// assert!(port.parse("22").is_err());
+    /// ```
+    pub fn not_one_of(self, values: &[T]) -> Self {
+        self.with(|n| n.not_one_of_n(values.iter().map(|v| Num::I(v.to_i128())).collect()))
+    }
+
+    /// At least `d` decimal digits in the absolute value (`0` has one digit;
+    /// a minus sign does not count): `too_small` with origin `digits`, JSON
+    /// Schema `x-minDigits`. Laravel's `min_digits`. Panics when `d == 0`.
+    ///
+    /// ```
+    /// use vld::prelude::*;
+    /// let pin = vld::u32().min_digits(4);
+    /// assert!(pin.parse("1234").is_ok());
+    /// assert!(pin.parse("123").is_err());
+    /// ```
+    pub fn min_digits(self, d: u32) -> Self {
+        assert!(d > 0, "min_digits: d must be at least 1");
+        self.with(|n| n.push(Kind::MinDigits(d)))
+    }
+
+    /// At most `d` decimal digits in the absolute value: `too_big` with
+    /// origin `digits`. It is the bound `±(10^d - 1)`, so the JSON Schema gets
+    /// `minimum` / `maximum` and `clamp()` clamps to it. Laravel's
+    /// `max_digits`. Panics when `d == 0`.
+    ///
+    /// ```
+    /// use vld::prelude::*;
+    /// let code = vld::i32().max_digits(3);
+    /// assert!(code.parse("-999").is_ok());
+    /// assert!(code.parse("1000").is_err());
+    /// ```
+    pub fn max_digits(self, d: u32) -> Self {
+        assert!(d > 0, "max_digits: d must be at least 1");
+        self.with(|n| n.push(Kind::MaxDigits(d)))
     }
 
     /// Clamp instead of failing; see [`ZNumber::clamp`]. Also saturates to
