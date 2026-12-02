@@ -555,3 +555,36 @@ fn redacted_password_stays_out_of_responses_and_logs() {
     }
     assert!(err.to_string().contains("[redacted]"));
 }
+
+/// serde_json's `arbitrary_precision` / `raw_value` (on in this test build,
+/// see the dev-dependency) read `{"$serde_json::private::Number":"5"}` as the
+/// number 5. A client must not smuggle a number past `vld::number()` that
+/// way: the body is a 422 parse error, real numbers still parse.
+#[test]
+fn private_number_key_is_not_a_number() {
+    use vld::schema::VldSchema;
+    let spoof = br#"{"$serde_json::private::Number":"5"}"#;
+    assert!(
+        serde_json::from_slice::<Value>(spoof).unwrap().is_number(),
+        "arbitrary_precision is off in this build: the test proves nothing"
+    );
+    for body in [
+        &spoof[..],
+        br#"{"$serde_json::private::RawValue":"5"}"#,
+        br#"{"$serde_json::private::Number" : "5"}"#,
+        br#"{"n":{"$serde_json::private::Number":"5"}}"#,
+    ] {
+        let e = parse_json_body(body).unwrap_err();
+        assert_eq!(e.status(), 422);
+        let issue = &e.error().issues[0];
+        assert_eq!(issue.code, IssueCode::ParseError);
+        assert!(issue.message.contains("reserved key"), "{}", issue.message);
+        let text = std::str::from_utf8(body).unwrap();
+        assert!(vld::number().parse(text).is_err(), "{text}");
+    }
+    assert_eq!(parse_json_body(br#"{"n":5}"#).unwrap(), json!({"n": 5}));
+    assert_eq!(
+        parse_json_body(br#"{"k":"$serde_json::private::Number"}"#).unwrap(),
+        json!({"k": "$serde_json::private::Number"})
+    );
+}
