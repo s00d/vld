@@ -137,8 +137,9 @@ impl fmt::Display for SchemaDiff {
 /// `uniqueItems`, `items`, `prefixItems`, `contains`, `propertyNames`,
 /// `additionalProperties`, `formatMinimum` / `formatMaximum`, `anyOf` /
 /// `oneOf` / `allOf`, `$ref`, and the `x-min*` / `x-max*` /
-/// `x-exclusiveMin*` / `x-exclusiveMax*` bounds and `x-past` / `x-future`
-/// flags emitted by `vld`. Stricter = breaking (see the module docs).
+/// `x-exclusiveMin*` / `x-exclusiveMax*` bounds and `x-past` / `x-future` /
+/// `x-todayOrAfter` / `x-todayOrBefore` flags and the `x-rules` cross-field
+/// rules emitted by `vld`. Stricter = breaking (see the module docs).
 pub fn diff_schemas(old: &Value, new: &Value) -> SchemaDiff {
     let mut changes = Vec::new();
     diff_value(old, new, "", &mut changes);
@@ -213,7 +214,13 @@ fn diff_value(old: &Value, new: &Value, path: &str, changes: &mut Vec<SchemaChan
     diff_string_bound(old, new, path, "formatMaximum", false, changes);
     diff_multiple_of(old, new, path, changes);
     diff_const(old, new, path, changes);
-    for flag in ["uniqueItems", "x-past", "x-future"] {
+    for flag in [
+        "uniqueItems",
+        "x-past",
+        "x-future",
+        "x-todayOrAfter",
+        "x-todayOrBefore",
+    ] {
         diff_flag(old, new, path, flag, changes);
     }
 
@@ -266,6 +273,35 @@ fn diff_value(old: &Value, new: &Value, path: &str, changes: &mut Vec<SchemaChan
     diff_subschema(old, new, path, "propertyNames", changes);
 
     diff_additional_properties(old, new, path, changes);
+    diff_rules(old, new, path, changes);
+}
+
+/// vld's `x-rules` (cross-field rules): each added rule is breaking, each
+/// removed one is not.
+fn diff_rules(old: &Value, new: &Value, path: &str, changes: &mut Vec<SchemaChange>) {
+    let rules = |v: &Value| -> Vec<Value> {
+        v.get("x-rules")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
+    let (o, n) = (rules(old), rules(new));
+    for r in n.iter().filter(|r| !o.contains(r)) {
+        changes.push(change(
+            path,
+            "x-rules",
+            ChangeKind::Breaking,
+            format!("Rule added: {}", r),
+        ));
+    }
+    for r in o.iter().filter(|r| !n.contains(r)) {
+        changes.push(change(
+            path,
+            "x-rules",
+            ChangeKind::NonBreaking,
+            format!("Rule removed: {}", r),
+        ));
+    }
 }
 
 fn change(path: &str, key: &str, kind: ChangeKind, description: String) -> SchemaChange {

@@ -1,0 +1,4 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+cc cada2ecdfb3af04ad6f663b0f9fead9f801d21b476c315cf9128b60ce16e3dcd # debug = "000" (number 0 is a checkbox false)

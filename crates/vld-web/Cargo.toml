@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Web framework integrations for the vld validation library: axum, actix-web, ntex, poem, Rocket, salvo, warp, rama, Tower, tonic, async-graphql, WebSocket (tungstenite, axum), AWS Lambda"
+description = "Web framework integrations for the vld validation library: axum, actix-web, ntex, poem, Rocket, salvo, warp, rama, Tower, tonic, async-graphql, WebSocket (tungstenite, axum), AWS Lambda, Laravel for Rust"
 documentation = "https://docs.rs/vld-web"
 keywords = ["validation", "web", "http", "extractor", "vld"]
 categories = ["web-programming", "web-programming::http-server"]
@@ -19,10 +19,9 @@ workspace = true
 default = []
 axum = ["dep:axum", "dep:bytes", "dep:http"]
 actix = ["dep:actix-web"]
-ntex-3 = ["dep:ntex3"]
-ntex-4 = ["dep:ntex4"]
+ntex = ["dep:ntex"]
 # Decode `Content-Encoding: gzip/deflate/br` request bodies (ntex `compress`).
-ntex-compress = ["ntex3?/compress", "ntex4?/compress"]
+ntex-compress = ["ntex?/compress"]
 poem = ["dep:poem"]
 rocket = ["dep:rocket"]
 salvo = ["dep:salvo"]
@@ -39,6 +38,9 @@ lambda = ["dep:lambda_http"]
 rmcp = ["dep:rmcp", "vld/llm"]
 # rig tools whose arguments are validated by vld (`vld_web::rig`).
 rig = ["dep:rig-core", "vld/llm"]
+# Laravel for Rust (`vld_web::laravel`), Rust 1.99. Turns on serde_json's
+# `arbitrary_precision` and `preserve_order` for the whole build (laravel-rust-http does).
+laravel = ["dep:laravel-rust"]
 
 [dependencies]
 vld = { workspace = true }
@@ -52,24 +54,24 @@ axum = { workspace = true, optional = true }
 # No default features: its `cookies` pulls cookie 0.16 (RUSTSEC-2026-0594, no fix);
 # VldCookie parses the Cookie header itself. Compression stays: VldJson / VldForm decode bodies.
 actix-web = { version = "4.4", optional = true, default-features = false, features = ["compress-brotli", "compress-gzip", "compress-zstd"] }
-ntex3 = { package = "ntex", version = "3", default-features = false, optional = true }
-ntex4 = { package = "ntex", version = "4.7", default-features = false, optional = true }
+ntex = { version = "4.7", default-features = false, optional = true }
 poem = { version = "3", optional = true }
 rocket = { version = "0.5", default-features = false, features = ["json"], optional = true }
 salvo = { version = "1", default-features = false, features = ["server", "http1", "cookie"], optional = true }
-warp = { version = ">=0.3, <0.5", optional = true }
+warp = { version = "0.4", optional = true }
 futures-util = { version = "0.3.28", default-features = false, optional = true }
 rama = { version = "0.4", default-features = false, features = ["http"], optional = true }
 tower-layer = { version = "0.3", optional = true }
 tower-service = { version = "0.3", optional = true }
 http-body = { version = "1", optional = true }
 http-body-util = { workspace = true, optional = true }
-tonic = { version = ">=0.12, <0.15", default-features = false, optional = true }
+tonic = { version = "0.14", default-features = false, optional = true }
 async-graphql = { version = "7", default-features = false, optional = true }
-tungstenite = { version = ">=0.26, <0.31", default-features = false, optional = true }
+tungstenite = { version = "0.30", default-features = false, optional = true }
 lambda_http = { version = "1", optional = true }
 rmcp = { version = "3.11", default-features = false, features = ["server"], optional = true }
 rig-core = { version = "0.47", default-features = false, optional = true }
+laravel-rust = { version = "0.1.4", default-features = false, optional = true }
 
 # Test runtimes and framework test features; tests of a framework compile
 # only with its feature.
@@ -83,8 +85,7 @@ http-body-util = { workspace = true }
 bytes = { workspace = true }
 actix-rt = "2"
 actix-web = { version = "4.4", default-features = false, features = ["macros"] }
-ntex3 = { package = "ntex", version = "3", default-features = false, features = ["tokio"] }
-ntex4 = { package = "ntex", version = "4", default-features = false, features = ["tokio"] }
+ntex = { version = "4.7", default-features = false, features = ["tokio"] }
 flate2 = "1"
 poem = { version = "3", features = ["test"] }
 rocket = { version = "0.5", features = ["json"] }
@@ -92,13 +93,15 @@ salvo = { version = "1", default-features = false, features = ["test", "server",
 warp = { version = "0.4", features = ["server", "test"] }
 # axum_openapi example
 vld = { workspace = true, features = ["openapi"] }
-vld-openapi = { workspace = true, features = ["utoipa-5"] }
-utoipa = "5"
+vld-openapi = { workspace = true, features = ["utoipa"] }
+utoipa = "6"
 # axum-ws: a WebSocket client for the real-socket story
 tokio-tungstenite = "0.29"
 futures-util = { version = "0.3.28", default-features = false, features = ["sink"] }
 # rmcp: an in-process MCP client and server over a duplex pipe
 rmcp = { version = "3.11", default-features = false, features = ["server", "client", "macros"] }
+# laravel database rules (`unique` / `exists`) against an in-memory SQLite
+laravel-rust = { version = "0.1.4", default-features = false, features = ["database-sqlite"] }
 # serde_json number spoof regression test (common::story_adapter): the
 # private-key guard only matters with these on
 serde_json = { workspace = true, features = ["arbitrary_precision", "raw_value"] }
@@ -117,7 +120,7 @@ required-features = ["actix"]
 
 [[example]]
 name = "ntex_basic"
-required-features = ["ntex-4"]
+required-features = ["ntex"]
 
 [[example]]
 name = "poem_basic"
@@ -150,6 +153,10 @@ required-features = ["tower"]
 [[example]]
 name = "tonic_basic"
 required-features = ["tonic"]
+
+[[example]]
+name = "laravel_basic"
+required-features = ["laravel"]
 
 [package.metadata.docs.rs]
 all-features = true

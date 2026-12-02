@@ -89,7 +89,10 @@ fn is_canonical_number(s: &str) -> bool {
 /// - `invalid_type` expecting `string` at a coerced number / boolean → the
 ///   leaf is turned back into its text (`?q=123` into `vld::string()` is `"123"`);
 /// - `invalid_type` expecting `array` at a scalar → the leaf is wrapped into a
-///   one-element array (`?tags=a` into `Vec<String>` is `["a"]`)
+///   one-element array (`?tags=a` into `Vec<String>` is `["a"]`);
+/// - `invalid_type` expecting `boolean` at a checkbox word → the boolean:
+///   `on` / `yes` / `1` are `true`, `off` / `no` / `0` are `false` (an HTML
+///   checkbox sends `on`; `?agree=1` into `vld::boolean()` is `true`)
 ///
 /// is repaired and the value parsed again (a few rounds, so `?tags=1` into
 /// `Vec<String>` becomes `["1"]`). The last error is returned when nothing
@@ -155,10 +158,35 @@ fn repair(value: &mut Value, err: &VldError) -> bool {
                 *leaf = Value::Array(vec![leaf.take()]);
                 changed = true;
             }
+            ("boolean", _) => {
+                if let Some(b) = checkbox(leaf) {
+                    *leaf = Value::Bool(b);
+                    changed = true;
+                }
+            }
             _ => {}
         }
     }
     changed
+}
+
+/// The boolean an HTML checkbox / form word stands for: `on` / `yes` / `1`
+/// → `true`, `off` / `no` / `0` → `false` (`1` / `0` as text or as the
+/// number [`coerce_text`] made of it).
+fn checkbox(v: &Value) -> Option<bool> {
+    match v {
+        Value::String(s) => match s.as_str() {
+            "on" | "yes" | "1" => Some(true),
+            "off" | "no" | "0" => Some(false),
+            _ => None,
+        },
+        Value::Number(n) => match n.as_u64() {
+            Some(1) => Some(true),
+            Some(0) => Some(false),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// Text a coerced scalar came from (exact for lossless coercion).

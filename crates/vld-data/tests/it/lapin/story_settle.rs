@@ -4,8 +4,8 @@
 
 use super::common::broker::Settle;
 use super::common::*;
-use super::lapin::{self, options::BasicNackOptions};
 use super::vld_lapin::prelude::*;
+use lapin::{self, options::BasicNackOptions};
 
 const BAD: &[u8] = br#"{"event":"","retries":0}"#;
 
@@ -280,7 +280,15 @@ async fn settling_twice() {
     let acked = ch
         .ack_or_nack_decode::<Evt>(&ok, Default::default(), Default::default())
         .await;
-    super::compat::check_settled_twice(nacked, acked);
+    assert!(
+        matches!(nacked, Err(VldLapinError::NotSettled)),
+        "{nacked:?}"
+    );
+    assert!(matches!(acked, Err(VldLapinError::NotSettled)), "{acked:?}");
+    assert_eq!(
+        VldLapinError::NotSettled.to_string(),
+        "Delivery not settled: already settled or channel closed"
+    );
     sync(ch).await;
     assert_eq!(
         s.broker.state().settled,

@@ -22,7 +22,7 @@ mod file;
 mod geo;
 #[cfg(feature = "net")]
 mod ip_network;
-mod iso;
+pub(crate) mod iso;
 pub(crate) mod iso4217;
 #[cfg(feature = "decimal")]
 pub(crate) use iso4217::minor_units;
@@ -38,7 +38,7 @@ mod string;
 
 pub use adapter::{ZEnumOf, ZFromSerde, ZFromStr};
 pub use any::{ZAny, ZNever, ZNull};
-pub use boolean::ZBoolean;
+pub use boolean::{ZAcceptance, ZBoolean};
 pub use bytes::ZBytes;
 pub use character::ZChar;
 // Shortcut aliases, only when exactly one date backend is enabled.
@@ -74,6 +74,8 @@ pub use socket_addr::ZSocketAddr;
 pub use string::ZString;
 #[cfg(any(feature = "ts", feature = "fake"))]
 pub(crate) use string::{COUNTRIES_ALPHA2, COUNTRIES_ALPHA3, IBAN_LENGTHS};
+#[cfg(feature = "fake")]
+pub(crate) use string::{DateParts, Strftime};
 #[cfg(feature = "string-advanced")]
 #[cfg_attr(docsrs, doc(cfg(feature = "string-advanced")))]
 pub use string::{ZParsedString, ZUrl, ZUuid};
@@ -122,7 +124,7 @@ pub(crate) fn json_eq(a: &Value, b: &Value) -> bool {
 
 /// The exact integer a JSON number denotes: integers, and whole floats below
 /// 2^127 (exactly convertible).
-fn exact_int(n: &serde_json::Number) -> Option<i128> {
+pub(crate) fn exact_int(n: &serde_json::Number) -> Option<i128> {
     if let Some(i) = n.as_i64() {
         return Some(i.into());
     }

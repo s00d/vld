@@ -1,4 +1,4 @@
-//! Helpers shared by the redis test modules of one major, chiefly
+//! Helpers shared by the redis test modules, chiefly
 //! [`FakeRedis`]: an in-memory Redis that parses the RESP commands the
 //! connection wrappers send and answers like a server.
 #![allow(dead_code)]

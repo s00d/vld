@@ -1,9 +1,8 @@
-//! Helpers shared by the lapin test modules of one major.
+//! Helpers of the lapin tests.
 #![allow(dead_code)]
 
-pub(crate) use super::compat::Confirmation;
-use super::lapin;
-pub(crate) use crate::lapin_broker as broker;
+pub(crate) use super::broker;
+pub(crate) use lapin::Confirmation;
 
 use super::vld_lapin::{LapinChannel, VldLapinError};
 use broker::FakeBroker;

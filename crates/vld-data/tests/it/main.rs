@@ -1,8 +1,5 @@
 //! `vld-data` behaviour tests, one test binary: one module per integration,
-//! compiled with its feature(s). Tests of a dependency supported in several
-//! majors are written once (`sqlx/`, `sea/`, `redis/`, `lapin/`) and compiled
-//! per major by the `sqlx08.rs` / `sqlx09.rs` / … wrappers the same way as
-//! `src`. See the workspace `TESTING.md`.
+//! compiled with its feature(s). See the workspace `TESTING.md`.
 
 // diesel's QueryableByName derive expands to `Self { id: id, .. }`, which clippy
 // >= 1.99 flags as redundant_field_names; an item attribute does not reach the impl.
@@ -12,8 +9,7 @@ mod story_db;
 mod surrealdb;
 
 #[cfg(any(
-    feature = "bson-2",
-    feature = "bson-3",
+    feature = "bson",
     feature = "tokio-postgres",
     feature = "clickhouse",
     feature = "rumqttc",
@@ -24,10 +20,8 @@ mod surrealdb;
 ))]
 mod issues;
 
-#[cfg(feature = "bson-2")]
-mod bson2;
-#[cfg(feature = "bson-3")]
-mod bson3;
+#[cfg(feature = "bson")]
+mod bson;
 #[cfg(feature = "centrifuge")]
 mod centrifuge;
 #[cfg(feature = "clickhouse")]
@@ -45,24 +39,11 @@ mod socketio;
 
 #[cfg(all(feature = "diesel", feature = "sqlite"))]
 mod diesel;
-#[cfg(feature = "lapin-2")]
-mod lapin2;
-#[cfg(feature = "lapin-3")]
-mod lapin3;
-#[cfg(feature = "lapin-4")]
-mod lapin4;
-#[cfg(any(feature = "lapin-2", feature = "lapin-3", feature = "lapin-4"))]
-#[path = "lapin/broker.rs"]
-mod lapin_broker;
-#[cfg(feature = "redis-0")]
-mod redis0;
-#[cfg(feature = "redis-1")]
-mod redis1;
-#[cfg(feature = "sea-orm-1")]
-mod sea1;
-#[cfg(feature = "sea-orm-2")]
-mod sea2;
-#[cfg(feature = "sqlx-0_8")]
-mod sqlx08;
-#[cfg(feature = "sqlx-0_9")]
-mod sqlx09;
+#[cfg(feature = "lapin")]
+mod lapin;
+#[cfg(feature = "redis")]
+mod redis;
+#[cfg(feature = "sea-orm")]
+mod sea;
+#[cfg(feature = "sqlx")]
+mod sqlx;

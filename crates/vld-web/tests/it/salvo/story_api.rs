@@ -155,7 +155,11 @@ async fn bodies_create_users_and_log_them_in() {
         ),
     )
     .await;
-    assert_eq!(r.ok(), r#"{"email":"alice@example.com","name":"Alice"}"#);
+    // compared as JSON: key order follows serde_json's `preserve_order`
+    assert_eq!(
+        serde_json::from_str::<Value>(r.ok()).unwrap(),
+        json!({"email": "alice@example.com", "name": "Alice"})
+    );
     let r = send(
         &service,
         post("/users", JSON, r#"{"name":"A","email":"bad"}"#),

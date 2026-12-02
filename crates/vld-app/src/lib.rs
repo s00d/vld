@@ -5,12 +5,12 @@
 //! feature; none is on by default:
 //!
 //! ```toml
-//! vld-app = { version = "0.8", features = ["config-rs", "clap"] }
+//! vld-app = { version = "0.10", features = ["config-rs", "clap"] }
 //! ```
 //!
 //! | Module | Feature | Library |
 //! |---|---|---|
-//! | `config` | `config-rs` and / or `figment` | config-rs 0.14 – 0.15, figment 0.10 |
+//! | `config` | `config-rs` and / or `figment` | config-rs 0.15, figment 0.10 |
 //! | `env` | `env` and / or `dotenv` | environment variables (std); `.env` files (dotenvy 0.15) |
 //! | `clap` | `clap` | clap 4 argument validation (enables `vld/derive`) |
 //! | [`tauri`] | — | Tauri IPC payloads (no `tauri` dependency) |

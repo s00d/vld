@@ -1,10 +1,10 @@
 //! Real Redis example for `RedisConn`.
 //!
 //! Run:
-//! cargo run -p vld-data --example redis_basic --features redis-1
+//! cargo run -p vld-data --example redis_basic --features redis
 
-use vld_data::redis1::prelude::*;
-use vld_data::redis1::redis;
+use vld_data::redis::prelude::*;
+use vld_data::redis::redis;
 
 vld::schema! {
     #[derive(Debug, serde::Serialize)]

@@ -1,13 +1,13 @@
-//! ntex 4 server with `vld_web::ntex4` extractors.
+//! ntex 4 server with `vld_web::ntex` extractors.
 //!
 //! Run:
 //! ```sh
-//! cargo run -p vld-web --features ntex-4 --example ntex_basic
+//! cargo run -p vld-web --features ntex --example ntex_basic
 //! ```
 
 use ntex::web::{self, App, HttpResponse, HttpServer};
-use vld_web::ntex4::ntex;
-use vld_web::ntex4::prelude::*;
+use vld_web::ntex::ntex;
+use vld_web::ntex::prelude::*;
 
 vld::schema! {
     #[derive(Debug)]

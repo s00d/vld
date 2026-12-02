@@ -17,11 +17,11 @@ ignore = [
     # feature is enabled; vld never performs RSA operations itself.
     { id = "RUSTSEC-2023-0071", reason = "rsa via optional sqlx-mysql; no fix upstream" },
     # libsqlite3-sys < 0.39 bundles SQLite < 3.54 (local attack: a crafted
-    # db + -wal pair). sqlx 0.8 requires libsqlite3-sys 0.30, and `links`
-    # allows one version per build, so the workspace (all majors at once)
-    # stays on 0.30. vld-data does not pin it: users on sqlx >= 0.9.1 or
-    # diesel >= 2.4 without sqlx 0.8 get the fix from `cargo update`.
-    { id = "RUSTSEC-2026-0459", reason = "sqlx 0.8 pins libsqlite3-sys 0.30; sqlx 0.9.1 / diesel 2.4 allow the fix" },
+    # db + -wal pair). sqlx 0.9.0 caps it below 0.39; sqlx 0.9.1 allows the
+    # fix but needs time >= 0.3.48, and rama 0.4 (vld-web) pins time =0.3.47,
+    # so the workspace (all features at once) stays on sqlx 0.9.0. vld-data
+    # does not pin it: users get the fix from `cargo update`.
+    { id = "RUSTSEC-2026-0459", reason = "rama pins time =0.3.47, holding the workspace on sqlx 0.9.0; users on sqlx >= 0.9.1 get the fix" },
     # chrono is marked unmaintained (the advisory recommends jiff or time,
     # both supported by vld). vld's `chrono` feature stays for applications
     # whose types are chrono's (sea-orm and sqlx columns among them); it is
@@ -65,8 +65,8 @@ allow = [
 ignore = true
 
 [bans]
-# Integration crates support several majors of the same framework; duplicates
-# are expected, so only warn.
+# The integration crates pull many frameworks whose own dependency trees
+# overlap in different versions; duplicates are expected, so only warn.
 multiple-versions = "warn"
 wildcards = "deny"
 allow-wildcard-paths = true

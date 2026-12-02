@@ -424,7 +424,7 @@ fn is_null_schema(v: &Value) -> bool {
 
 /// Point local refs (`#/components/schemas/X`, `#/$defs/X`, `#/definitions/X`)
 /// at `prefix` (e.g. `#/$defs/`).
-#[cfg(any(feature = "schemars-0", feature = "schemars-1"))]
+#[cfg(feature = "schemars")]
 pub(crate) fn rewrite_refs(value: &mut Value, prefix: &str) {
     match value {
         Value::Object(map) => {

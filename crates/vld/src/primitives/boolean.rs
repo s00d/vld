@@ -77,3 +77,67 @@ impl crate::openapi::JsonSchema for ZBoolean {
 
 #[cfg(feature = "openapi")]
 impl crate::openapi::CollectNestedSchemas for ZBoolean {}
+
+/// Laravel's `accepted` / `declined`. Created via
+/// [`vld::accepted()`](crate::accepted) (output `true`) or
+/// [`vld::declined()`](crate::declined) (output `false`).
+///
+/// Accepted: `true`, `"true"`, `1`, `"1"`, `"yes"`, `"on"`; declined:
+/// `false`, `"false"`, `0`, `"0"`, `"no"`, `"off"` (exact, case-sensitive).
+/// Any other value is the `accepted` / `declined` issue code with the
+/// received value. JSON Schema: `{"enum": [...]}` of the accepted values.
+#[derive(Clone, Copy)]
+pub struct ZAcceptance {
+    accept: bool,
+}
+
+impl ZAcceptance {
+    /// `true`: [`vld::accepted()`](crate::accepted); `false`:
+    /// [`vld::declined()`](crate::declined).
+    pub fn new(accept: bool) -> Self {
+        Self { accept }
+    }
+}
+
+impl VldSchema for ZAcceptance {
+    type Output = bool;
+
+    fn parse_value(&self, value: &Value) -> Result<bool, VldError> {
+        use crate::error::{Condition, IssueCode};
+        let (ok, code) = if self.accept {
+            (
+                crate::object::accepted(value),
+                IssueCode::Accepted {
+                    when: Condition::Always,
+                },
+            )
+        } else {
+            (
+                crate::object::declined(value),
+                IssueCode::Declined {
+                    when: Condition::Always,
+                },
+            )
+        };
+        if ok {
+            Ok(self.accept)
+        } else {
+            Err(VldError::from_code_with_value(code, value))
+        }
+    }
+}
+
+/// `{"enum": [true, "true", 1, "1", "yes", "on"]}` (declined: the `false` set).
+#[cfg(feature = "openapi")]
+impl crate::openapi::JsonSchema for ZAcceptance {
+    fn json_schema(&self) -> serde_json::Value {
+        if self.accept {
+            serde_json::json!({"enum": [true, "true", 1, "1", "yes", "on"]})
+        } else {
+            serde_json::json!({"enum": [false, "false", 0, "0", "no", "off"]})
+        }
+    }
+}
+
+#[cfg(feature = "openapi")]
+impl crate::openapi::CollectNestedSchemas for ZAcceptance {}

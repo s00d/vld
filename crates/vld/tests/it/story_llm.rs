@@ -289,6 +289,149 @@ fn limits_and_unsupported_shapes() {
     );
 }
 
+/// Given a request with value negations (`not_one_of`, `not_starts_with`)
+/// When LLM schemas are built for every provider
+/// Then the `not` becomes description text the model reads (OpenAI, Anthropic,
+/// Gemini) or stays (Generic), while any other `not` is still refused.
+#[test]
+fn value_negations_become_notes() {
+    let req = vld::object()
+        .field("user", vld::string().not_one_of(["root", "admin"]))
+        .field(
+            "slug",
+            vld::string().not_starts_with("_").not_ends_with("-"),
+        )
+        .field("port", vld::u16().not_one_of(&[22]).min_digits(2))
+        .field(
+            "roles",
+            vld::array(vld::string())
+                .contains_all(["user"])
+                .doesnt_contain(["root"]),
+        );
+    for p in [
+        Provider::OpenAiStrict,
+        Provider::Anthropic,
+        Provider::Gemini,
+    ] {
+        let out = req.llm_schema(p).unwrap();
+        let user = &out["properties"]["user"];
+        assert!(user.get("not").is_none(), "{p:?}: {out}");
+        assert_eq!(
+            user["description"],
+            json!(r#"not one of "root", "admin""#),
+            "{p:?}"
+        );
+        let slug = out["properties"]["slug"]["description"].as_str().unwrap();
+        assert_eq!(slug, "not matching ^_; not matching -$", "{p:?}");
+        let port = &out["properties"]["port"];
+        assert!(port.get("not").is_none(), "{p:?}: {out}");
+        let notes = port["description"].as_str().unwrap();
+        assert!(notes.contains("not one of 22"), "{p:?}: {notes}");
+        assert!(notes.contains("minDigits"), "{p:?}: {notes}");
+        let roles = &out["properties"]["roles"];
+        assert!(
+            roles.get("allOf").is_none() && roles.get("not").is_none(),
+            "{p:?}: {out}"
+        );
+        assert_eq!(
+            roles["description"],
+            json!(r#"no item one of "root"; contains "user""#),
+            "{p:?}"
+        );
+    }
+    let generic = req.llm_schema(Provider::Generic).unwrap();
+    assert_eq!(
+        generic["properties"]["user"]["not"],
+        json!({"enum": ["root", "admin"]})
+    );
+    let shaped =
+        json!({"type": "object", "properties": {"a": {"type": "string", "not": {"minLength": 3}}}});
+    assert_eq!(
+        llm_schema(&shaped, Provider::Anthropic),
+        Err(LlmSchemaError::Unsupported {
+            path: "#/properties/a".into(),
+            keyword: "not".into()
+        })
+    );
+}
+
+/// Given a request object with cross-field rules on its declared fields
+/// When LLM schemas are built for every provider
+/// Then `x-rules` becomes one English sentence per rule in the object's
+/// description (OpenAI, Anthropic, Gemini), and stays as is for Generic.
+#[test]
+fn cross_field_rules_become_notes() {
+    let req = vld::object()
+        .field("country", vld::string())
+        .field_optional("vat_id", vld::string())
+        .field("min", vld::u32())
+        .field("max", vld::u32())
+        .rules(
+            vld::object_rules()
+                .required_if("vat_id", "country", ["DE"])
+                .gte("max", "min"),
+        );
+    for p in [
+        Provider::OpenAiStrict,
+        Provider::Anthropic,
+        Provider::Gemini,
+    ] {
+        let out = req.llm_schema(p).unwrap();
+        assert!(out.get("x-rules").is_none(), "{p:?}: {out}");
+        assert_eq!(
+            out["description"],
+            json!(
+                "`vat_id`: Required when `country` is DE; `max`: Must be greater than or equal to `min`"
+            ),
+            "{p:?}"
+        );
+    }
+    let generic = req.llm_schema(Provider::Generic).unwrap();
+    assert_eq!(generic["x-rules"].as_array().map(Vec::len), Some(2));
+}
+
+/// Given a request object whose rules read keys it does not declare
+/// (`confirmed`'s `password_confirmation`, a `coupon` condition)
+/// When LLM schemas are built for every provider
+/// Then the schema is accepted everywhere (OpenAI strict and Gemini reject
+/// an untyped `{}`): the confirmation key gets the confirmed field's schema,
+/// a key nothing types is left out and named in the description; Generic
+/// keeps the `{}` properties.
+#[test]
+fn rule_only_keys_are_typed_or_left_out() {
+    let req = vld::object()
+        .field("password", vld::string().min(8))
+        .field_optional("country", vld::string())
+        .rules(
+            vld::object_rules()
+                .confirmed("password")
+                .required_with("country", ["coupon"]),
+        );
+    for p in [
+        Provider::OpenAiStrict,
+        Provider::Anthropic,
+        Provider::Gemini,
+    ] {
+        let out = req.llm_schema(p).unwrap_or_else(|e| panic!("{p:?}: {e}"));
+        let props = &out["properties"];
+        assert!(props.get("coupon").is_none(), "{p:?}: {out}");
+        let confirmation = &props["password_confirmation"];
+        let password = &props["password"];
+        match p {
+            // Strict: an optional property is nullable.
+            Provider::OpenAiStrict => {
+                assert_eq!(confirmation["type"], json!(["string", "null"]), "{out}")
+            }
+            _ => assert_eq!(confirmation, password, "{p:?}: {out}"),
+        }
+        let d = out["description"].as_str().unwrap();
+        assert!(d.ends_with("; not in this schema: `coupon`"), "{p:?}: {d}");
+    }
+    let generic = req.llm_schema(Provider::Generic).unwrap();
+    assert_eq!(generic["properties"]["password_confirmation"], json!({}));
+    assert_eq!(generic["properties"]["coupon"], json!({}));
+}
+
 /// Given model replies in the usual shapes (raw JSON, a fenced block after
 /// prose, JSON inside prose with braces in strings, no JSON at all)
 /// When parsed with `parse_llm`

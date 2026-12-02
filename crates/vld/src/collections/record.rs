@@ -64,6 +64,10 @@ pub struct ZRecord<V: VldSchema, K = AnyKey, M = HashMap<String, <V as VldSchema
     value_schema: V,
     min_keys: Option<usize>,
     max_keys: Option<usize>,
+    /// `required_keys(...)`: keys that must be present.
+    required: Vec<String>,
+    /// `allowed_keys(...)`: when set, the only keys accepted.
+    allowed: Option<Vec<String>>,
     _map: PhantomData<fn() -> M>,
 }
 
@@ -85,6 +89,8 @@ impl<V: VldSchema, K, M> ZRecord<V, K, M> {
             value_schema,
             min_keys: None,
             max_keys: None,
+            required: Vec::new(),
+            allowed: None,
             _map: PhantomData,
         }
     }
@@ -101,6 +107,39 @@ impl<V: VldSchema, K, M> ZRecord<V, K, M> {
         self
     }
 
+    /// Keys that must be present (Laravel's `required_array_keys`): each
+    /// absent one is `missing_field` at its path. JSON Schema: `required`.
+    ///
+    /// ```
+    /// use vld::prelude::*;
+    /// let names = vld::record(vld::string()).required_keys(["en"]);
+    /// assert!(names.parse(r#"{"en": "Hi", "de": "Hallo"}"#).is_ok());
+    /// let err = names.parse(r#"{"de": "Hallo"}"#).unwrap_err();
+    /// assert_eq!(err.issues[0].code.key(), "missing_field");
+    /// ```
+    pub fn required_keys<S: Into<String>>(mut self, keys: impl IntoIterator<Item = S>) -> Self {
+        self.required.extend(keys.into_iter().map(Into::into));
+        self
+    }
+
+    /// The only keys accepted (Laravel's `array:a,b`): any other key is
+    /// `unrecognized_field` at its path, and its value is not parsed. JSON
+    /// Schema: `propertyNames: {"enum": [...]}` (an `allOf` with the key
+    /// schema of [`record_with_keys`](crate::record_with_keys)).
+    ///
+    /// ```
+    /// use vld::prelude::*;
+    /// let names = vld::record(vld::string()).allowed_keys(["en", "de"]);
+    /// let err = names.parse(r#"{"en": "Hi", "fr": "Salut"}"#).unwrap_err();
+    /// assert_eq!(err.issues[0].code.key(), "unrecognized_field");
+    /// ```
+    pub fn allowed_keys<S: Into<String>>(mut self, keys: impl IntoIterator<Item = S>) -> Self {
+        self.allowed
+            .get_or_insert_with(Vec::new)
+            .extend(keys.into_iter().map(Into::into));
+        self
+    }
+
     /// Produce a `BTreeMap` (sorted by key) instead of a `HashMap`.
     pub fn ordered(self) -> ZOrderedRecord<V, K>
     where
@@ -112,6 +151,8 @@ impl<V: VldSchema, K, M> ZRecord<V, K, M> {
             value_schema: self.value_schema,
             min_keys: self.min_keys,
             max_keys: self.max_keys,
+            required: self.required,
+            allowed: self.allowed,
             _map: PhantomData,
         }
     }
@@ -154,9 +195,25 @@ where
             });
         }
 
+        for key in self.required.iter().filter(|k| !obj.contains_key(*k)) {
+            errors = errors.merge(
+                VldError::from_code(IssueCode::MissingField)
+                    .with_prefix(PathSegment::Field(key.clone())),
+            );
+        }
+
         let mut result = M::default();
 
         for (key, val) in obj {
+            if let Some(allowed) = &self.allowed
+                && !allowed.contains(key)
+            {
+                errors = errors.merge(
+                    VldError::from_code(IssueCode::UnrecognizedField)
+                        .with_prefix(PathSegment::Field(key.clone())),
+                );
+                continue;
+            }
             let k = self.key_schema.parse_key(key);
             let v = self.value_schema.parse_value(val);
             match (k, v) {
@@ -206,8 +263,21 @@ where
             "additionalProperties": self.value_schema.json_schema(),
         });
         let keys = self.key_schema.json_schema();
-        if keys.as_object().is_some_and(|o| !o.is_empty()) {
-            schema["propertyNames"] = keys;
+        let keys = keys
+            .as_object()
+            .is_some_and(|o| !o.is_empty())
+            .then_some(keys);
+        let allowed = self
+            .allowed
+            .as_ref()
+            .map(|a| serde_json::json!({ "enum": a }));
+        match (keys, allowed) {
+            (Some(k), Some(a)) => schema["propertyNames"] = serde_json::json!({ "allOf": [k, a] }),
+            (Some(one), None) | (None, Some(one)) => schema["propertyNames"] = one,
+            (None, None) => {}
+        }
+        if !self.required.is_empty() {
+            schema["required"] = serde_json::json!(self.required);
         }
         crate::primitives::length_schema(
             &mut schema,

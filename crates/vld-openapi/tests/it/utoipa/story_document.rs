@@ -348,8 +348,7 @@ struct DerivePatchTicket {
 }
 impl_to_schema!(DerivePatchTicket);
 
-/// Snapshot with sorted map keys; utoipa 5 and 6 must produce the same, so
-/// both majors share one file (`it__utoipa__story_document__<name>.snap`).
+/// Snapshot with sorted map keys, in `it__utoipa__story_document__<name>.snap`.
 macro_rules! snap {
     ($name:literal, $value:expr) => {
         insta::with_settings!({ sort_maps => true, prepend_module_to_snapshot => false }, {

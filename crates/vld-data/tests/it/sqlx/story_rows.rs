@@ -3,8 +3,8 @@
 //! `validate_rows`).
 
 use super::common::*;
-use super::sqlx::{self, Row};
 use super::vld_sqlx::prelude::*;
+use sqlx::{self, Row};
 
 /// Given a valid user and a `users` table,
 /// when it is wrapped in `Validated` and its fields are bound into an INSERT,

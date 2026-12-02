@@ -1,8 +1,7 @@
 # Minimum supported Rust versions
 
 Every crate's `rust-version` is the Rust its **default features** need.
-Some optional features (mostly the newer major of a dual-major integration)
-need more; they are listed below.
+Some optional features need more; they are listed below.
 
 The numbers assume the MSRV-aware resolver picks your dependency versions:
 Cargo 1.84+ does that by default for packages with `resolver = "3"` /
@@ -29,10 +28,11 @@ names the dependency and its `rust-version` when your compiler is older.
 | `vld-web` | every feature except the ones below | 1.90 |
 | `vld-web` | `salvo` | **1.94** |
 | `vld-web` | `rama` | **1.96** |
-| `vld-web` | `ntex-4` | **1.97** |
+| `vld-web` | `ntex` | **1.97** |
 | `vld-web` | `rig` | **1.97.1** |
+| `vld-web` | `laravel` | **1.99** |
 | `vld-data` | every feature except the ones below | 1.90 |
-| `vld-data` | `sqlx-0_9`, `sea-orm-2` | **1.94** |
+| `vld-data` | `sqlx`, `sea-orm` | **1.94** |
 
 CI builds and lints with Rust 1.100 (`RUST_TOOLCHAIN` in `.github/workflows/ci.yml`);
 `just msrv` (the manual `extended` job) checks the floors above.

@@ -5,7 +5,7 @@
 //! feature; none is on by default:
 //!
 //! ```toml
-//! vld-web = { version = "0.8", features = ["axum"] }
+//! vld-web = { version = "0.10", features = ["axum"] }
 //! ```
 //!
 //! | Module | Feature | Framework |
@@ -13,20 +13,24 @@
 //! | [`common`] | — | framework-agnostic parsing helpers and the shared error type, for custom adapters |
 //! | `axum` | `axum` | axum 0.8 extractors |
 //! | `actix` | `actix` | actix-web 4 extractors |
-//! | `ntex3` / `ntex4` | `ntex-3` / `ntex-4` (+ `ntex-compress`) | ntex 3 / ntex 4 extractors |
+//! | `ntex` | `ntex` (+ `ntex-compress`) | ntex 4 extractors |
 //! | `poem` | `poem` | poem 3 extractors |
 //! | `rocket` | `rocket` | Rocket 0.5 data guards, request guards and catchers |
 //! | `salvo` | `salvo` | salvo 1 extractors |
-//! | `warp` | `warp` | warp 0.3 – 0.4 filters |
+//! | `warp` | `warp` | warp 0.4 filters |
 //! | `rama` | `rama` | rama 0.4 extractors and a validation layer |
 //! | `tower` | `tower` | a Tower layer validating JSON bodies (any Tower-based framework) |
-//! | `tonic` | `tonic` | tonic 0.12 – 0.14 message and metadata validation |
+//! | `tonic` | `tonic` | tonic 0.14 message and metadata validation |
 //! | `async_graphql` | `async-graphql` | async-graphql 7 input validator and errors with `extensions.issues` |
-//! | `tungstenite` | `tungstenite` | tungstenite 0.26 – 0.30 WebSocket messages (also tokio-/async-tungstenite) |
+//! | `tungstenite` | `tungstenite` | tungstenite 0.30 WebSocket messages (also tokio-/async-tungstenite) |
 //! | `axum::ws` | `axum-ws` | axum WebSocket messages |
 //! | `lambda` | `lambda` | AWS Lambda: `lambda_http` 1 requests and raw `lambda_runtime` events |
+//! | `laravel` | `laravel` | Laravel for Rust 0.1 (laravel-rust): body / query extractors, vld rules, `InvalidInput` bridge |
 //! | `rmcp` | `rmcp` | MCP tools (rmcp 3): vld-validated arguments, `isError` results with model feedback |
 //! | `rig` | `rig` | rig 0.47 tools: vld-validated arguments, schema per LLM provider |
+//!
+//! Each module supports the newest major of its framework; ntex 3, warp 0.3,
+//! tonic 0.12 – 0.13 and tungstenite 0.26 – 0.29 were supported up to vld 0.9.x.
 //!
 //! Every HTTP module answers with the same error bodies (422 / 413 / 415,
 //! see [`common#error-bodies`](common#error-bodies)) and parses query
@@ -74,10 +78,10 @@ pub mod async_graphql;
 pub mod axum;
 #[cfg(feature = "lambda")]
 pub mod lambda;
-#[cfg(feature = "ntex-3")]
-pub mod ntex3;
-#[cfg(feature = "ntex-4")]
-pub mod ntex4;
+#[cfg(feature = "laravel")]
+pub mod laravel;
+#[cfg(feature = "ntex")]
+pub mod ntex;
 #[cfg(feature = "poem")]
 pub mod poem;
 #[cfg(feature = "rama")]

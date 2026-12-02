@@ -131,8 +131,26 @@ impl Cx<'_> {
                 "properties" | "$defs" | "patternProperties" | "dependentSchemas" => {
                     match val.as_object() {
                         Some(map) => {
+                            // A key only `x-rules` mention is an untyped `{}`:
+                            // it takes the schema of the field a comparison
+                            // pairs it with (`confirmed`), else it is left out
+                            // (the rules note names it).
+                            let rules = obj
+                                .get("x-rules")
+                                .filter(|_| llm && k == "properties")
+                                .map(crate::object::ObjectRules::from_json);
                             let mut m = Map::new();
                             for (n, s) in map {
+                                let mut s = s;
+                                if let Some(r) = &rules
+                                    && is_any(s)
+                                    && r.mentions_top_level(n)
+                                {
+                                    match r.compare_partner(n).and_then(|o| map.get(o)) {
+                                        Some(typed) if !is_any(typed) => s = typed,
+                                        _ => continue,
+                                    }
+                                }
                                 m.insert(n.clone(), self.schema(s, &at(&format!("/{n}")))?);
                             }
                             Value::Object(m)
@@ -140,6 +158,9 @@ impl Cx<'_> {
                         None => val.clone(),
                     }
                 }
+                // Value-only: becomes a note in `restrict`, nothing to convert.
+                "not" if llm && not_note(val).is_some() => val.clone(),
+                "allOf" if llm && contains_all_note(val).is_some() => val.clone(),
                 "items"
                 | "additionalProperties"
                 | "not"
@@ -178,6 +199,18 @@ impl Cx<'_> {
     /// Provider rules for one schema node whose children are already converted.
     fn restrict(&self, out: &mut Map<String, Value>, path: &str) -> Result<(), E> {
         let p = self.provider;
+        let mut notes = Vec::new();
+        // A value-only `not` (vld's `not_one_of`, `not_starts_with`, …) is a
+        // note; any other `not` stays an error below.
+        if let Some(n) = out.get("not").and_then(not_note) {
+            out.remove("not");
+            notes.push(n);
+        }
+        // vld's `contains_all`: an `allOf` of value-only `contains` is a note too.
+        if let Some(n) = out.get("allOf").and_then(contains_all_note) {
+            out.remove("allOf");
+            notes.push(n);
+        }
         for k in STRUCTURAL {
             let ok = match *k {
                 "allOf" => p == Provider::Anthropic,
@@ -210,7 +243,11 @@ impl Cx<'_> {
             require_all(out);
         }
 
-        let mut notes = Vec::new();
+        // vld's cross-field rules: one English sentence per rule.
+        if let Some(r) = out.get("x-rules").filter(|r| !allowed(p, "x-rules", r)) {
+            notes.push(rules_note(r, out.get("properties")));
+            out.remove("x-rules");
+        }
         let keys: Vec<String> = out.keys().cloned().collect();
         for k in keys {
             if !allowed(p, &k, &out[&k]) {
@@ -385,6 +422,83 @@ fn has_lookaround(re: &str) -> bool {
             .as_bytes()
             .windows(2)
             .any(|w| w[0] == b'\\' && w[1].is_ascii_digit() && w[1] != b'0')
+}
+
+/// Description text for a value-only `not`: `not one of "a", "b"`,
+/// `not matching ^a`; `None` when `not` constrains more than values.
+fn not_note(not: &Value) -> Option<String> {
+    let o = not.as_object()?;
+    let mut parts = Vec::new();
+    for (k, v) in o {
+        parts.push(match (k.as_str(), v) {
+            ("enum", Value::Array(e)) => format!(
+                "not one of {}",
+                e.iter()
+                    .map(Value::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            ("const", c) => format!("not {c}"),
+            ("pattern", Value::String(p)) => format!("not matching {p}"),
+            ("anyOf", Value::Array(a)) => a
+                .iter()
+                .map(not_note)
+                .collect::<Option<Vec<_>>>()?
+                .join("; "),
+            ("contains", c) => {
+                let inner = not_note(c)?;
+                format!("no item {}", inner.strip_prefix("not ").unwrap_or(&inner))
+            }
+            _ => return None,
+        });
+    }
+    (!parts.is_empty()).then(|| parts.join("; "))
+}
+
+/// Description text for an `allOf` of `{"contains": <value-only>}` parts
+/// (`contains "a"; contains "b"`); `None` for any other `allOf`.
+fn contains_all_note(all_of: &Value) -> Option<String> {
+    let parts = all_of
+        .as_array()?
+        .iter()
+        .map(|part| {
+            let o = part.as_object().filter(|o| o.len() == 1)?;
+            let inner = not_note(o.get("contains")?)?;
+            Some(format!(
+                "contains {}",
+                inner.strip_prefix("not ").unwrap_or(&inner)
+            ))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    (!parts.is_empty()).then(|| parts.join("; "))
+}
+
+/// Description text for vld's `x-rules`: each rule's default English message
+/// at its field (`` `vat_id`: Required when `country` is DE ``), then the
+/// keys the rules read that are not in `props` (left out as untyped).
+fn rules_note(rules: &Value, props: Option<&Value>) -> String {
+    let rules = crate::object::ObjectRules::from_json(rules);
+    let mut parts: Vec<String> = rules
+        .rules()
+        .iter()
+        .map(|r| format!("`{}`: {}", r.field, r.code().default_message()))
+        .collect();
+    let mut absent: Vec<&str> = Vec::new();
+    for k in rules.top_level_keys() {
+        if props.and_then(|p| p.get(k)).is_none() && !absent.contains(&k) {
+            absent.push(k);
+        }
+    }
+    if !absent.is_empty() {
+        let keys: Vec<String> = absent.iter().map(|k| format!("`{k}`")).collect();
+        parts.push(format!("not in this schema: {}", keys.join(", ")));
+    }
+    parts.join("; ")
+}
+
+/// An untyped `{}` schema (accepts anything).
+fn is_any(v: &Value) -> bool {
+    v.as_object().is_some_and(Map::is_empty)
 }
 
 /// A dropped keyword as description text: `min length 2`, `pattern ^a+$`.

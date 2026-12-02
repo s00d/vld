@@ -265,7 +265,7 @@ async fn query_strings_drive_a_search() {
         issues(&[(".limit", "too_big")])
     );
     assert_eq!(
-        get_(&app, "/search?q=x&active=yes", &[]).await.issues(),
+        get_(&app, "/search?q=x&active=maybe", &[]).await.issues(),
         issues(&[(".active", "invalid_type")])
     );
 }

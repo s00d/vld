@@ -6,7 +6,8 @@ use std::any::Any;
 use std::sync::OnceLock;
 
 use crate::error::{PathSegment, VldError};
-use crate::object::FieldResult;
+use crate::object::rules::Mode;
+use crate::object::{FieldResult, ObjectRules};
 use crate::schema::VldSchema;
 
 /// Lazily built, process-wide schema used by `schema!` / `#[derive(Validate)]`
@@ -186,6 +187,109 @@ fn rename_field(name: &str, rule: &str) -> String {
         "SCREAMING-KEBAB-CASE" => name.replace('_', "-").to_uppercase(),
         _ => name.to_string(),
     }
+}
+
+/// The serialize name of the field whose deserialize name is `de` (`None`
+/// when no field has it): maps the top-level keys of struct rules for
+/// `validate()`.
+pub fn ser_key_of(keys: &'static [(&'static str, String, String)], de: &str) -> Option<String> {
+    keys.iter().find(|k| k.1 == de).map(|k| k.2.clone())
+}
+
+/// Identity with a type: a `#[vld(rules = …)]` expression must be an
+/// [`ObjectRules`].
+pub fn object_rules(rules: ObjectRules) -> ObjectRules {
+    rules
+}
+
+/// The struct rules as written when parsing; for `validate()` (`ser`) with
+/// their top-level keys renamed by `ser_key` (deserialize to serialize
+/// name), dropping every rule that names a key which is not a field
+/// (`ser_key` gives `None`): a serialized instance never has it.
+pub fn rules_for<'a>(
+    rules: Option<&'a ObjectRules>,
+    ser: bool,
+    ser_key: &dyn Fn(&str) -> Option<String>,
+) -> Option<std::borrow::Cow<'a, ObjectRules>> {
+    let rules = rules?;
+    Some(if ser {
+        std::borrow::Cow::Owned(rules.map_top_level(ser_key))
+    } else {
+        std::borrow::Cow::Borrowed(rules)
+    })
+}
+
+/// Whether the struct rules mention the top-level key `key` (exempt from
+/// `deny_unknown_fields`).
+pub fn rules_mention(rules: Option<&ObjectRules>, key: &str) -> bool {
+    rules.is_some_and(|r| r.mentions_top_level(key))
+}
+
+/// Run the struct rules after the fields; `ser`: `validate()` of a
+/// serialized value, where `null` counts as absent.
+pub fn check_rules(
+    obj: &Map<String, Value>,
+    rules: Option<&ObjectRules>,
+    ser: bool,
+    errors: &mut VldError,
+) {
+    if let Some(rules) = rules {
+        let mode = if ser { Mode::Serialized } else { Mode::Parse };
+        errors.issues.extend(rules.check(obj, mode).issues);
+    }
+}
+
+/// `validate_fields()` / `parse_lenient()`: put each rule issue into the
+/// [`FieldResult`] of its path's first segment (a passing field turns
+/// failed); a key with no result (`password_confirmation`) gets its own.
+/// The issue path becomes relative to that field, like the field's own
+/// issues (`shipping.country` reads `.country` in the `shipping` result).
+pub fn rules_into_results(
+    obj: &Map<String, Value>,
+    rules: Option<&ObjectRules>,
+    results: &mut Vec<FieldResult>,
+) {
+    let Some(rules) = rules else {
+        return;
+    };
+    for mut issue in rules.check(obj, Mode::Parse).issues {
+        let name = match issue.path.first() {
+            Some(PathSegment::Field(f)) => f.clone(),
+            _ => String::new(),
+        };
+        if !issue.path.is_empty() {
+            issue.path.remove(0);
+        }
+        let pos = match results.iter().position(|r| r.name == name) {
+            Some(i) => i,
+            None => {
+                results.push(FieldResult {
+                    input: field_value(obj, &name).clone(),
+                    name,
+                    result: Ok(Value::Null),
+                });
+                results.len() - 1
+            }
+        };
+        let slot = &mut results[pos].result;
+        match slot {
+            Ok(_) => {
+                *slot = Err(VldError {
+                    issues: vec![issue],
+                })
+            }
+            Err(e) => e.issues.push(issue),
+        }
+    }
+}
+
+/// Object JSON Schema plus the struct rules (`{}` properties, `x-rules`).
+#[cfg(feature = "openapi")]
+pub fn with_rules(mut schema: Value, rules: Option<&ObjectRules>) -> Value {
+    if let Some(rules) = rules {
+        rules.extend_schema(&mut schema);
+    }
+    schema
 }
 
 /// Look up a field's key in the table built by [`serde_keys`].
@@ -637,9 +741,18 @@ pub fn flatten_schema(mut base: Value, parts: Vec<Value>) -> Value {
 }
 
 /// `#[serde(deny_unknown_fields)]`: an `unrecognized_field` issue for every
-/// key of `obj` that is not in `known`.
-pub fn deny_unknown(obj: &Map<String, Value>, known: &[&str], errors: &mut VldError) {
-    for key in obj.keys().filter(|k| !known.contains(&k.as_str())) {
+/// key of `obj` that is not in `known` and not `allowed` (a key the
+/// struct's `#[vld(rules = …)]` mention, such as `password_confirmation`).
+pub fn deny_unknown(
+    obj: &Map<String, Value>,
+    known: &[&str],
+    allowed: &dyn Fn(&str) -> bool,
+    errors: &mut VldError,
+) {
+    for key in obj
+        .keys()
+        .filter(|k| !known.contains(&k.as_str()) && !allowed(k))
+    {
         errors.issues.extend(
             VldError::from_code(crate::error::IssueCode::UnrecognizedField)
                 .with_prefix(PathSegment::Field(key.clone()))

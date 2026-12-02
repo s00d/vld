@@ -22,6 +22,24 @@ use serde_json::{Value, json};
 use vld_app::config::{from_builder, from_value_coerced};
 
 /// What config-rs `try_parsing` makes of an env value.
+/// `parse_coerced`'s checkbox words where the schema expects a boolean:
+/// `on` / `yes` / `1` are `true`, `off` / `no` / `0` are `false`.
+fn checkbox(v: &Value) -> Option<bool> {
+    match v {
+        Value::String(s) => match s.as_str() {
+            "on" | "yes" | "1" => Some(true),
+            "off" | "no" | "0" => Some(false),
+            _ => None,
+        },
+        Value::Number(n) => match n.as_u64() {
+            Some(1) => Some(true),
+            Some(0) => Some(false),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 fn parsed(text: &str) -> Value {
     if let Ok(b) = text.to_lowercase().parse::<bool>() {
         json!(b)
@@ -81,7 +99,7 @@ proptest! {
             Some(n) => Some(n),
             None => { expected_issues.push((".port", "invalid_type")); None }
         };
-        let debug_value = p_debug.as_bool();
+        let debug_value = p_debug.as_bool().or_else(|| checkbox(&p_debug));
         if debug_value.is_none() {
             expected_issues.push((".debug", "invalid_type"));
         }

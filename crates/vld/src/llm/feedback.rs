@@ -96,6 +96,7 @@ fn measure(origin: &SizeOrigin) -> String {
         SizeOrigin::Contains => "matching item count".into(),
         SizeOrigin::Scale => "decimal places".into(),
         SizeOrigin::Precision => "significant digits".into(),
+        SizeOrigin::Digits => "digit count".into(),
         other => other.key().replace('_', " "),
     }
 }

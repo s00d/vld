@@ -6,7 +6,8 @@
 //! `i16::MIN`, non-ASCII digits and non-finite text under `coerce`, string
 //! formats mixed with length checks; text coercion (`coerce_text`) of
 //! number-, boolean- and null-like text and its round trip through
-//! `parse_coerced`. Integer bounds, sign checks, type ranges,
+//! `parse_coerced`; the Laravel-style string rules (`uuid_version`,
+//! `digits`, `date_format`, `not_pattern`, Unicode letters). Integer bounds, sign checks, type ranges,
 //! clamp, coerce and custom messages are `model_numbers`; transforms, length,
 //! substring and character-class checks are `model_strings`.
 
@@ -474,6 +475,187 @@ fn string_payloads() {
     run(rows);
 }
 
+/// Given the Laravel-style string rules (`uuid_version`, `digits`,
+/// `digits_between`, `date_format`, `not_pattern`, Unicode letter classes)
+/// When edge values are parsed
+/// Then the version nibble, the digit count, every strftime specifier with its
+/// calendar (29 February, `24:00`, `%j` 366, `%I %p` against `%H`) and the
+/// Unicode properties decide, with the payload naming the rule.
+#[test]
+fn laravel_string_rules() {
+    let uuid = |v: u8| e(vld::string().uuid_version(v));
+    let mut rows = vec![];
+    for v in 1..=8u8 {
+        let id = format!("0190c4b0-8b8a-{v}c3e-9f1a-0123456789AB");
+        rows.push((uuid(v), json!(id), ok(json!(id))));
+        let other = format!("0190c4b0-8b8a-{}c3e-9f1a-0123456789ab", v % 8 + 1);
+        rows.push((
+            uuid(v),
+            json!(other),
+            Err(vec![invalid(StringValidation::UuidVersion { version: v })]),
+        ));
+    }
+    for bad in [
+        "{0190c4b0-8b8a-4c3e-9f1a-0123456789ab}",
+        "0190c4b08b8a4c3e9f1a0123456789ab",
+        "urn:uuid:0190c4b0-8b8a-4c3e-9f1a-0123456789ab",
+        "0190c4b0-8b8a-4c3e-9f1a-0123456789a",
+        "0190c4b0-8b8a-4c3e-9f1a-0123456789ag",
+    ] {
+        rows.push((
+            uuid(4),
+            json!(bad),
+            Err(vec![invalid(StringValidation::UuidVersion { version: 4 })]),
+        ));
+    }
+
+    let len = |expected| IssueCode::InvalidLength {
+        origin: SizeOrigin::String,
+        expected,
+    };
+    rows.extend([
+        (e(vld::string().digits(3)), json!("007"), ok(json!("007"))),
+        (e(vld::string().digits(3)), json!("07"), Err(vec![len(3)])),
+        (
+            e(vld::string().digits(3)),
+            json!("0x7"),
+            Err(vec![invalid(StringValidation::Digits)]),
+        ),
+        (
+            e(vld::string().digits(3)),
+            json!("١٢٣"),
+            Err(vec![invalid(StringValidation::Digits)]),
+        ),
+        (
+            e(vld::string().digits_between(2, 4)),
+            json!("1234"),
+            ok(json!("1234")),
+        ),
+        (
+            e(vld::string().digits_between(2, 4)),
+            json!("1"),
+            Err(vec![str_size(true, 2)]),
+        ),
+        (
+            e(vld::string().digits_between(2, 4)),
+            json!("12a45"),
+            Err(vec![invalid(StringValidation::Digits), str_size(false, 4)]),
+        ),
+        (e(vld::string().only_digits()), json!(""), ok(json!(""))),
+    ]);
+
+    let df = |f: &str| e(vld::string().date_format(f));
+    let bad_df = |f: &str| {
+        Err(vec![invalid(StringValidation::DateFormat {
+            format: f.into(),
+        })])
+    };
+    for (f, good, bad) in [
+        ("%Y-%m-%d", "2024-02-29", "2023-02-29"),
+        ("%Y-%m-%d", "2023-12-31", "2023-13-01"),
+        ("%Y-%m-%d", "2023-04-30", "2023-04-31"),
+        ("%d.%m.%y", "01.01.69", "1.01.69"),
+        ("%e/%m", " 9/12", "9/12"),
+        ("%d/%m", "29/02", "30/02"),
+        ("%H:%M:%S", "23:59:59", "24:00:00"),
+        ("%H:%M", "00:00", "12:60"),
+        ("%I:%M %p", "12:30 AM", "13:30 PM"),
+        ("%I %p", "07 PM", "07 pm"),
+        ("%H %I%p", "19 07PM", "19 07AM"),
+        ("%S.%f", "05.123456789", "05.1234567890"),
+        ("%S.%f", "05.1", "05."),
+        ("%Y-%j", "2024-366", "2023-366"),
+        ("%Y-%j", "2023-001", "2023-000"),
+        ("%d %b %Y", "05 Mar 2024", "05 mar 2024"),
+        ("%B %d", "September 30", "Sept 30"),
+        ("%a, %d %b", "Tue, 05 Mar", "Tues, 05 Mar"),
+        ("%A", "Wednesday", "Wed"),
+        ("%H:%M%z", "10:00+0530", "10:00+05:30"),
+        ("%H:%M%z", "10:00-1200", "10:00+2400"),
+        ("100%%", "100%", "100"),
+        ("T%Y", "T2024", "2024"),
+    ] {
+        rows.push((df(f), json!(good), ok(json!(good))));
+        rows.push((df(f), json!(bad), bad_df(f)));
+    }
+
+    rows.extend([
+        (
+            e(vld::string().alpha_unicode()),
+            json!("Straße日本кिक"),
+            ok(json!("Straße日本кिक")),
+        ),
+        // A combining mark is not `Alphabetic`; the composed letter is.
+        (
+            e(vld::string().alpha_unicode()),
+            json!("e\u{301}"),
+            Err(vec![invalid(StringValidation::AlphaUnicode)]),
+        ),
+        (e(vld::string().alpha_unicode()), json!("é"), ok(json!("é"))),
+        (e(vld::string().alpha_unicode()), json!("Ⅰ"), ok(json!("Ⅰ"))),
+        (
+            e(vld::string().alpha_unicode()),
+            json!("a1"),
+            Err(vec![invalid(StringValidation::AlphaUnicode)]),
+        ),
+        (
+            e(vld::string().alphanumeric_unicode()),
+            json!("a1٣"),
+            ok(json!("a1٣")),
+        ),
+        (
+            e(vld::string().alphanumeric_unicode()),
+            json!("a-1"),
+            Err(vec![invalid(StringValidation::AlphanumericUnicode)]),
+        ),
+        (
+            e(vld::string().alpha_dash()),
+            json!("a-b_1"),
+            ok(json!("a-b_1")),
+        ),
+        (
+            e(vld::string().alpha_dash()),
+            json!("é-b"),
+            Err(vec![invalid(StringValidation::AlphaDash)]),
+        ),
+        (
+            e(vld::string().alpha_dash_unicode()),
+            json!("é-b_1"),
+            ok(json!("é-b_1")),
+        ),
+        (
+            e(vld::string().alpha_dash_unicode()),
+            json!("a b"),
+            Err(vec![invalid(StringValidation::AlphaDashUnicode)]),
+        ),
+    ]);
+    #[cfg(feature = "regex")]
+    {
+        let schema = || e(vld::string().not_pattern(r"^\d+$"));
+        rows.push((schema(), json!("a1"), ok(json!("a1"))));
+        rows.push((
+            schema(),
+            json!("123"),
+            Err(vec![invalid(StringValidation::NotRegex)]),
+        ));
+    }
+    run(rows);
+}
+
+/// Given a `date_format` with an unsupported specifier or a `uuid_version`
+/// outside `1..=8`, when the schema is built, then it panics naming the problem.
+#[test]
+fn bad_rule_arguments_panic() {
+    let msg = |f: fn()| {
+        let p = std::panic::catch_unwind(f).unwrap_err();
+        p.downcast_ref::<String>().cloned().unwrap_or_default()
+    };
+    assert!(msg(|| drop(vld::string().date_format("%Y-%Q"))).contains("%Q"));
+    assert!(msg(|| drop(vld::string().date_format("%Y%"))).contains("trailing"));
+    assert!(msg(|| drop(vld::string().uuid_version(9))).contains("1..=8"));
+    assert!(msg(|| drop(vld::string().uuid_version(0))).contains("1..=8"));
+}
+
 /// `coerce_text`: only text that prints back to itself becomes a number /
 /// boolean; through `parse_coerced` every value follows its field's schema.
 #[test]
@@ -547,7 +729,7 @@ fn text_coercion() {
     );
 
     let value = json!({"name": coerce_text("x"), "port": coerce_text("0"), "ratio": coerce_text("1.0"),
-        "debug": coerce_text("yes"), "zip": coerce_text("1"), "tags": []});
+        "debug": coerce_text("maybe"), "zip": coerce_text("1"), "tags": []});
     let err = parse_coerced::<Env>(&value).unwrap_err();
     let got: Vec<_> = err
         .issues
@@ -567,4 +749,63 @@ fn text_coercion() {
             (".debug".into(), "invalid_type")
         ]
     );
+}
+
+/// Checkbox words: where the schema expects a boolean, `parse_coerced` reads
+/// `on` / `yes` / `1` as `true` and `off` / `no` / `0` as `false`; anywhere
+/// else they stay what they were.
+#[test]
+fn text_coercion_checkbox_words() {
+    use vld::schema::{coerce_text, parse_coerced};
+    vld::schema! {
+        #[derive(Debug)]
+        struct Form {
+            agree: bool => vld::boolean(),
+            news: Option<bool> => vld::boolean().optional(),
+            nick: String => vld::string(),
+            count: i64 => vld::number().int(),
+            flags: Vec<bool> => vld::array(vld::boolean()),
+        }
+    }
+    let form = |agree: &str, nick: &str, count: &str| {
+        json!({"agree": coerce_text(agree), "nick": coerce_text(nick), "count": coerce_text(count),
+            "flags": [coerce_text("on"), coerce_text("0"), coerce_text("no")]})
+    };
+    for (word, want) in [
+        ("on", true),
+        ("yes", true),
+        ("1", true),
+        ("true", true),
+        ("off", false),
+        ("no", false),
+        ("0", false),
+        ("false", false),
+    ] {
+        let f: Form = parse_coerced(&form(word, "on", "1")).unwrap();
+        assert_eq!(f.agree, want, "{word}");
+        assert_eq!((f.news, f.nick.as_str(), f.count), (None, "on", 1));
+        assert_eq!(f.flags, [true, false, false]);
+    }
+    // A plain `"1"` string (not coerced) counts too; other words, case
+    // variants and other numbers stay errors.
+    let f: Form =
+        parse_coerced(&json!({"agree": "1", "nick": "x", "count": 2, "flags": []})).unwrap();
+    assert!(f.agree);
+    for bad in [
+        json!("ON"),
+        json!("y"),
+        json!(2),
+        json!(-1),
+        json!(0.5),
+        json!(""),
+    ] {
+        let err =
+            parse_coerced::<Form>(&json!({"agree": bad, "nick": "x", "count": 1, "flags": []}))
+                .unwrap_err();
+        assert_eq!(err.issues.len(), 1, "{bad}");
+        assert_eq!(err.issues[0].code.key(), "invalid_type", "{bad}");
+    }
+    // Not a boolean field: `count=on` stays an `invalid_type` number error.
+    let err = parse_coerced::<Form>(&form("on", "x", "on")).unwrap_err();
+    assert_eq!(err.issues[0].code.key(), "invalid_type");
 }

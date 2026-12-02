@@ -147,3 +147,70 @@ fn password_never_appears_in_errors() {
         assert_eq!(js["minLength"], 16);
     }
 }
+
+/// Given a redacted password with a `confirmed` rule
+/// When the confirmation differs
+/// Then the rule issue has no `received` value and its message names only the
+/// confirmation field, so no error surface contains the secret.
+#[test]
+fn confirmed_rule_never_quotes_the_password() {
+    let signup = vld::object()
+        .field("password", vld::string().redact())
+        .rules(vld::object_rules().confirmed("password"));
+    let err = signup
+        .parse_value(&json!({"password": SECRET, "password_confirmation": "x"}))
+        .unwrap_err();
+    assert_eq!(err.issues.len(), 1);
+    assert_eq!(err.issues[0].path_string(), ".password");
+    assert_eq!(err.issues[0].received, None);
+    assert_eq!(
+        err.issues[0].message,
+        "`password_confirmation` does not match"
+    );
+    assert_secret_free(&err);
+}
+
+/// Given redacted schemas whose issues would name the input: a
+/// `not_one_of` deny list on a string, a number and an integer, an array
+/// with `doesnt_contain`, and a redacted object with a `required_if` rule
+/// whose condition field holds the secret
+/// When a listed (secret) value is parsed
+/// Then the issue keeps its code but not the list: `excluded_value` reads
+/// "Value is not allowed" without `options`, `required_if` uses the generic
+/// "Field is required", in every error surface and translation.
+#[test]
+fn deny_lists_never_quote_a_redacted_value() {
+    let string = vld::string().not_one_of([SECRET, "other"]).redact();
+    let err = string.parse_value(&json!(SECRET)).unwrap_err();
+    assert_eq!(
+        err.issues[0].code,
+        IssueCode::ExcludedValue { options: vec![] }
+    );
+    assert_eq!(err.issues[0].message, "Value is not allowed");
+    assert_secret_free(&err);
+
+    let number = vld::number().not_one_of(&[4242.5]).redact();
+    let err = number.parse_value(&json!(4242.5)).unwrap_err();
+    assert_eq!(err.issues[0].message, "Value is not allowed");
+    assert!(!serde_json::to_string(&err).unwrap().contains("4242"));
+
+    let pin = vld::u32().not_one_of(&[1234]).redact();
+    let err = pin.parse_value(&json!(1234)).unwrap_err();
+    assert!(!serde_json::to_string(&err).unwrap().contains("1234"));
+    assert!(!err.to_string().contains("1234"));
+
+    let tags = vld::array(vld::string()).doesnt_contain([SECRET]).redact();
+    let err = tags.parse_value(&json!(["a", SECRET])).unwrap_err();
+    assert_eq!(err.issues[0].path_string(), "[1]");
+    assert_secret_free(&err);
+
+    let form = vld::object()
+        .field("token", vld::string())
+        .field_optional("note", vld::string())
+        .rules(vld::object_rules().required_if("note", "token", [SECRET]))
+        .redact();
+    let err = form.parse_value(&json!({"token": SECRET})).unwrap_err();
+    assert_eq!(err.issues[0].code.key(), "required");
+    assert_eq!(err.issues[0].message, "Field is required");
+    assert_secret_free(&err);
+}

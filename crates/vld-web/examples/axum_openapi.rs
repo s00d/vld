@@ -1,4 +1,4 @@
-//! Axum runtime extractors + `vld_openapi::utoipa5` OpenAPI (query constraints in spec).
+//! Axum runtime extractors + `vld_openapi::utoipa` OpenAPI (query constraints in spec).
 //!
 //! Run:
 //! ```sh
@@ -6,7 +6,7 @@
 //! ```
 
 use utoipa::IntoParams;
-use vld_openapi::utoipa5::impl_to_schema;
+use vld_openapi::utoipa::impl_to_schema;
 use vld_web::axum::VldQuery;
 
 vld::schema! {

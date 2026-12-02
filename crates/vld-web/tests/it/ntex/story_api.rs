@@ -1,9 +1,7 @@
 //! Stories of an ntex API using every `vld-ntex` extractor: one journey
 //! per test, each request through a real `App` service.
 
-#[allow(unused_imports)]
-use super::compat::TestRequestExt;
-use super::{ntex, vld_ntex};
+use super::vld_ntex;
 use ntex::http::StatusCode;
 use ntex::http::header::HeaderValue;
 use ntex::web::{self, App, HttpResponse, test};
@@ -97,7 +95,7 @@ fn post(uri: &str, content_type: &str, body: impl Into<ntex::util::Bytes>) -> te
     test::TestRequest::post()
         .uri(uri)
         .header("content-type", content_type)
-        .set_payload(body.into())
+        .payload(body.into())
 }
 
 const JSON: &str = "application/json";
@@ -209,7 +207,8 @@ async fn bodies_create_users_and_log_them_in() {
 #[ntex::test]
 async fn the_body_limit_is_the_app_data() {
     let small = test::init_service(
-        with_state!(App::new(), VldBodyLimit(16))
+        App::new()
+            .with_config(ntex::web::WebAppConfig::new().set_value(VldBodyLimit(16)))
             .route("/notes", web::post().to(note))
             .route("/login", web::post().to(login)),
     )
@@ -223,7 +222,8 @@ async fn the_body_limit_is_the_app_data() {
     );
 
     let big = test::init_service(
-        with_state!(App::new(), VldBodyLimit(4 * 1024 * 1024))
+        App::new()
+            .with_config(ntex::web::WebAppConfig::new().set_value(VldBodyLimit(4 * 1024 * 1024)))
             .route("/notes", web::post().to(note)),
     )
     .await;
@@ -271,7 +271,9 @@ async fn gzip_bodies_are_decoded() {
         enc.finish().unwrap()
     };
     let app = test::init_service(
-        with_state!(App::new(), VldBodyLimit(64)).route("/notes", web::post().to(note)),
+        App::new()
+            .with_config(ntex::web::WebAppConfig::new().set_value(VldBodyLimit(64)))
+            .route("/notes", web::post().to(note)),
     )
     .await;
     let req = post("/notes", JSON, gzip(br#"{"text":"Alice"}"#)).header("content-encoding", "gzip");
@@ -527,7 +529,4 @@ async fn handlers_return_errors_of_their_own() {
     assert!(e.to_string().starts_with("Validation failed"));
     let too_large = VldNtexError::from(vld_web::common::VldHttpError::payload_too_large());
     assert_eq!(too_large.status(), StatusCode::PAYLOAD_TOO_LARGE);
-
-    // ntex 3: the status middleware and loggers read through `WebResponseError`.
-    super::compat::check_status_code(&e, &too_large);
 }

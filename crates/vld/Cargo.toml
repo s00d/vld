@@ -103,7 +103,7 @@ zxcvbn = { version = "3.1.0", optional = true, default-features = false }
 i18n-next = { version = "0.2.0", optional = true, default-features = false }
 
 [dev-dependencies]
-criterion = { version = ">=0.5, <0.9", features = ["html_reports"] }
+criterion = { version = "0.8", features = ["html_reports"] }
 serde = { workspace = true }
 proptest = "1"
 insta = { workspace = true }

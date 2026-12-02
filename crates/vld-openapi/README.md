@@ -11,9 +11,9 @@ Use [vld](https://crates.io/crates/vld) schemas in utoipa, schemars and aide, so
 
 ```toml
 [dependencies]
-vld = "0.8"
-vld-openapi = { version = "0.8", features = ["utoipa-5"] }
-utoipa = "5"
+vld = "0.10"
+vld-openapi = { version = "0.10", features = ["utoipa"] }
+utoipa = "6"
 ```
 
 ```rust
@@ -24,7 +24,7 @@ vld::schema! {
         pub email: String => vld::string().email(),
     }
 }
-vld_openapi::utoipa5::impl_to_schema!(CreateUser); // utoipa ToSchema + IntoParams
+vld_openapi::utoipa::impl_to_schema!(CreateUser); // utoipa ToSchema + IntoParams
 
 #[derive(utoipa::OpenApi)]
 #[openapi(components(schemas(CreateUser)))]
@@ -33,12 +33,14 @@ struct ApiDoc; // properties carry minLength, maxLength, format: email
 
 | Module | Feature | What it does |
 |---|---|---|
-| `utoipa5` / `utoipa6` | `utoipa-5` / `utoipa-6` | `impl_to_schema!`: utoipa `ToSchema` / `IntoParams` from a vld type |
-| `schemars0` / `schemars1` | `schemars-0` / `schemars-1` | `impl_json_schema!` (vld → `schemars::JsonSchema`, also for aide 0.15 / 0.16) and `impl_vld_parse!` (schemars type → vld validation) |
+| `utoipa` | `utoipa` | `impl_to_schema!`: utoipa 6 `ToSchema` / `IntoParams` from a vld type |
+| `schemars` | `schemars` | `impl_json_schema!` (vld → schemars 1 `JsonSchema`) and `impl_vld_parse!` (schemars type → vld validation) |
+| `aide` | `aide` | aide 0.16 (alpha) re-exported with the schemars bridge: vld types in aide `ApiRouter` documents |
 | `poem_openapi` | `poem-openapi` | `impl_type!`: poem-openapi `Type` / `ParseFromJSON` from a vld type; `VldJson<T>` body answering 422 with every issue |
 | `validator` | always | validate JSON against a JSON Schema, inspect and combine schemas, `to_openapi3` |
 
-No feature is on by default; any set can be enabled together.
+No feature is on by default; any set can be enabled together. utoipa 5 and
+schemars 0.9 (with aide 0.15) were supported up to vld 0.9.x.
 
 - Guide: <https://s00d.github.io/vld/integrations/openapi/utoipa>, <https://s00d.github.io/vld/integrations/openapi/schemars>, <https://s00d.github.io/vld/integrations/openapi/poem-openapi>
 - API: <https://docs.rs/vld-openapi>

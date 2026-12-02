@@ -1,4 +1,4 @@
-//! Helpers and entities shared by the SeaORM test modules of one major.
+//! Helpers and entities shared by the SeaORM test modules.
 #![allow(dead_code)]
 
 use super::vld_sea::{self, VldSeaError};

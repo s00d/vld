@@ -7,6 +7,7 @@ mod common;
 #[cfg(feature = "crypto")]
 mod model_crypto;
 mod model_numbers;
+mod model_object_rules;
 mod model_scalars;
 mod model_schema;
 mod model_strings;

@@ -74,7 +74,7 @@ fn coerced_validation_matches_the_backends() {
 
     assert_eq!(
         issues(from_value_coerced::<Flat>(
-            &json!({"host": "h", "port": "80", "debug": 1, "tags": []})
+            &json!({"host": "h", "port": "80", "debug": 2, "tags": []})
         )),
         pairs(&[(".port", "invalid_type"), (".debug", "invalid_type")])
     );

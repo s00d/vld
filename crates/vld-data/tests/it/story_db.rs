@@ -1,7 +1,7 @@
 //! Story of the column wrappers, `Validated` and the error type that every
 //! database module generates from the crate-internal `db` macros, told
 //! through `vld_data::surrealdb` (always compiled, no driver): the same
-//! macro expansion as in `sqlx08`, `diesel`, `sea2`, …
+//! macro expansion as in `sqlx`, `diesel`, `sea_orm`, …
 
 use serde_json::json;
 use vld::schema::VldParse;
@@ -185,4 +185,36 @@ fn columns_only_hold_values_that_passed_the_schema() {
         panic!("expected a validation error")
     };
     assert_eq!(e.issues[0].code.key(), "not_finite");
+}
+
+vld::schema! {
+    #[derive(Debug)]
+    #[vld(rules = vld::object_rules().confirmed("password").missing("admin"))]
+    pub struct NewAccount {
+        pub password: String => vld::string().min(8),
+        pub admin: Option<bool> => vld::boolean().optional(),
+    }
+}
+
+#[derive(Debug, serde::Serialize)]
+struct AccountRow {
+    password: String,
+    admin: Option<bool>,
+}
+
+/// Given a schema whose rules name a request-only key (`confirmed`'s
+/// `password_confirmation`) and forbid a column (`missing("admin")`),
+/// when a row is validated before the write,
+/// then it is checked as a serialized instance, like `validate()`: the
+/// rule on the key no row has is skipped and `None` (`null`) counts as
+/// absent; a set column still fails.
+#[test]
+fn rows_are_checked_as_instances() {
+    let row = |admin| AccountRow {
+        password: "secret123".into(),
+        admin,
+    };
+    assert!(Validated::<NewAccount, _>::new(row(None)).is_ok());
+    let err = Validated::<NewAccount, _>::new(row(Some(false))).unwrap_err();
+    assert_eq!(issue_codes(&err), pair("admin", "must_be_missing"));
 }

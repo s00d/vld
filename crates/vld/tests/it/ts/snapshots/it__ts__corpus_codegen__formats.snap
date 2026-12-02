@@ -42,6 +42,11 @@ uuid-v7 Zod4: z.guid().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7/)
 uuid-v7 Valibot: v.pipe(v.string(), v.uuid(), v.regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7/))
 uuid-v7 Zod4 fragment: z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7/).refine((s) => z.guid().safeParse(s).success, { error: "Invalid uuid-v7" })
 
+uuid-v8 Zod: z.string().uuid().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-8/)
+uuid-v8 Zod4: z.guid().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-8/)
+uuid-v8 Valibot: v.pipe(v.string(), v.uuid(), v.regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-8/))
+uuid-v8 Zod4 fragment: z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-8/).refine((s) => z.guid().safeParse(s).success, { error: "Invalid uuid-v8" })
+
 ipv4 Zod: z.string().ip({ version: "v4" })
 ipv4 Zod4: z.ipv4()
 ipv4 Valibot: v.pipe(v.string(), v.ipv4())
@@ -121,6 +126,31 @@ alphanumeric Zod: z.string().regex(/^[A-Za-z0-9]*$/)
 alphanumeric Zod4: z.string().regex(/^[A-Za-z0-9]*$/)
 alphanumeric Valibot: v.pipe(v.string(), v.regex(/^[A-Za-z0-9]*$/))
 alphanumeric Zod4 fragment: z.string().regex(/^[A-Za-z0-9]*$/)
+
+alpha-unicode Zod: z.string().regex(/^\p{Alphabetic}*$/u)
+alpha-unicode Zod4: z.string().regex(/^\p{Alphabetic}*$/u)
+alpha-unicode Valibot: v.pipe(v.string(), v.regex(/^\p{Alphabetic}*$/u))
+alpha-unicode Zod4 fragment: z.string().regex(/^\p{Alphabetic}*$/u)
+
+alphanumeric-unicode Zod: z.string().regex(/^[\p{Alphabetic}\p{N}]*$/u)
+alphanumeric-unicode Zod4: z.string().regex(/^[\p{Alphabetic}\p{N}]*$/u)
+alphanumeric-unicode Valibot: v.pipe(v.string(), v.regex(/^[\p{Alphabetic}\p{N}]*$/u))
+alphanumeric-unicode Zod4 fragment: z.string().regex(/^[\p{Alphabetic}\p{N}]*$/u)
+
+alpha-dash Zod: z.string().regex(/^[A-Za-z0-9_-]*$/)
+alpha-dash Zod4: z.string().regex(/^[A-Za-z0-9_-]*$/)
+alpha-dash Valibot: v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]*$/))
+alpha-dash Zod4 fragment: z.string().regex(/^[A-Za-z0-9_-]*$/)
+
+alpha-dash-unicode Zod: z.string().regex(/^[\p{Alphabetic}\p{N}_-]*$/u)
+alpha-dash-unicode Zod4: z.string().regex(/^[\p{Alphabetic}\p{N}_-]*$/u)
+alpha-dash-unicode Valibot: v.pipe(v.string(), v.regex(/^[\p{Alphabetic}\p{N}_-]*$/u))
+alpha-dash-unicode Zod4 fragment: z.string().regex(/^[\p{Alphabetic}\p{N}_-]*$/u)
+
+digits Zod: z.string().regex(/^[0-9]*$/)
+digits Zod4: z.string().regex(/^[0-9]*$/)
+digits Valibot: v.pipe(v.string(), v.regex(/^[0-9]*$/))
+digits Zod4 fragment: z.string().regex(/^[0-9]*$/)
 
 lowercase Zod: z.string().refine((s) => s === s.toLowerCase(), "Must be lowercase")
 lowercase Zod4: z.string().refine((s) => s === s.toLowerCase(), { error: "Must be lowercase" })

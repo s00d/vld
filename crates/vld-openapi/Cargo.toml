@@ -17,10 +17,10 @@ workspace = true
 
 [features]
 default = []
-utoipa-5 = ["dep:utoipa5"]
-utoipa-6 = ["dep:utoipa6"]
-schemars-0 = ["dep:schemars0", "dep:serde"]
-schemars-1 = ["dep:schemars1", "dep:serde"]
+utoipa = ["dep:utoipa"]
+schemars = ["dep:schemars", "dep:serde"]
+# aide 0.16 (an alpha, on schemars 1): `vld_openapi::aide`.
+aide = ["schemars", "dep:aide"]
 poem-openapi = ["dep:poem-openapi", "dep:poem", "dep:serde"]
 
 [dependencies]
@@ -28,10 +28,9 @@ vld = { workspace = true, features = ["openapi"] }
 serde_json = { workspace = true }
 regex-lite = { workspace = true }
 serde = { workspace = true, optional = true }
-utoipa5 = { package = "utoipa", version = "5", optional = true }
-utoipa6 = { package = "utoipa", version = "6", optional = true }
-schemars0 = { package = "schemars", version = ">=0.9, <1", optional = true }
-schemars1 = { package = "schemars", version = ">=1, <2", optional = true }
+utoipa = { version = "6", optional = true }
+schemars = { version = "1", optional = true }
+aide = { version = "0.16.0-alpha.4", default-features = false, optional = true }
 poem-openapi = { version = "5", default-features = false, optional = true }
 poem = { version = "3", default-features = false, optional = true }
 
@@ -42,21 +41,23 @@ serde = { workspace = true }
 vld = { workspace = true, features = ["openapi", "derive"] }
 poem = { version = "3", features = ["test"] }
 tokio = { workspace = true, features = ["macros", "rt"] }
+aide = { version = "0.16.0-alpha.4", default-features = false, features = ["axum", "axum-json"] }
+axum = { workspace = true }
 
 [[example]]
 name = "utoipa_basic"
 path = "examples/utoipa_basic.rs"
-required-features = ["utoipa-5"]
+required-features = ["utoipa"]
 
 [[example]]
 name = "schemars_basic"
 path = "examples/schemars_basic.rs"
-required-features = ["schemars-1"]
+required-features = ["schemars"]
 
 [[example]]
 name = "aide_basic"
 path = "examples/aide_basic.rs"
-required-features = ["schemars-0"]
+required-features = ["aide"]
 
 [package.metadata.docs.rs]
 all-features = true

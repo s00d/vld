@@ -1,7 +1,7 @@
 //! # `vld_app::config` — validate configuration with `vld`
 //!
 //! Load configuration with [config-rs](https://docs.rs/config) (feature
-//! `config-rs`; config `>=0.14, <0.16`) or
+//! `config-rs`; config 0.15, 0.14 was supported up to vld 0.9.x) or
 //! [figment](https://docs.rs/figment) (feature `figment`, 0.10) and parse it
 //! into a `vld` type at startup: a typed settings struct, or a
 //! [`VldConfigError`] listing every invalid key. The backend crates are not

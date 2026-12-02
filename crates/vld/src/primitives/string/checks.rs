@@ -159,6 +159,21 @@ string_formats! {
     #[cfg(feature = "unicode")]
     SingleScript: single_script / single_script_msg, "invalid_single_script", "single-script", is_single_script,
         "Must not mix scripts (Unicode TS #39 single-script; `Common` / `Inherited` characters allowed): rejects look-alike mixes such as Latin `paypal` with a Cyrillic `а`.";
+    AlphaUnicode: alpha_unicode / alpha_unicode_msg, "invalid_alpha_unicode", "alpha-unicode",
+        |s: &str| s.chars().all(char::is_alphabetic),
+        "Must contain only letters of any script (Unicode `Alphabetic`, `char::is_alphabetic`; Laravel's `alpha`). A decomposed `e` + U+0301 fails: pair with `normalize_nfc()` (feature `unicode`).";
+    AlphanumericUnicode: alphanumeric_unicode / alphanumeric_unicode_msg, "invalid_alphanumeric_unicode", "alphanumeric-unicode",
+        |s: &str| s.chars().all(char::is_alphanumeric),
+        "Must contain only letters and digits of any script (`char::is_alphanumeric`; Laravel's `alpha_num`).";
+    AlphaDash: alpha_dash / alpha_dash_msg, "invalid_alpha_dash", "alpha-dash",
+        |s: &str| s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'),
+        "Must contain only ASCII letters, digits, `-` and `_` (Laravel's `alpha_dash:ascii`).";
+    AlphaDashUnicode: alpha_dash_unicode / alpha_dash_unicode_msg, "invalid_alpha_dash_unicode", "alpha-dash-unicode",
+        |s: &str| s.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_'),
+        "Must contain only letters and digits of any script, `-` and `_` (Laravel's `alpha_dash`).";
+    Digits: only_digits / only_digits_msg, "invalid_digits", "digits",
+        |s: &str| s.bytes().all(|b| b.is_ascii_digit()),
+        "Must contain only ASCII digits `0-9` (an empty string passes; see [`digits`](Self::digits)).";
 }
 
 #[derive(Clone)]
@@ -175,6 +190,14 @@ pub(super) enum Kind {
     Contains(String),
     #[cfg(feature = "regex")]
     Pattern(crate::rules::Pattern),
+    NotStartsWith(String),
+    NotEndsWith(String),
+    #[cfg(feature = "regex")]
+    NotPattern(crate::rules::Pattern),
+    NotOneOf(Vec<String>),
+    /// `1..=8`.
+    UuidVersion(u8),
+    DateFormat(StrftimeFormat),
     Format(Format),
     Password(PasswordRule),
     Rule(std::sync::Arc<dyn crate::rules::Rule<str>>),
@@ -189,6 +212,7 @@ pub(super) enum PasswordRule {
     Uppercase,
     Digit,
     Symbol,
+    Letter,
     MaxRepeat(usize),
     #[cfg(feature = "password-strength")]
     Strength(u8),
@@ -201,6 +225,7 @@ impl PasswordRule {
             PasswordRule::Uppercase => "invalid_password_uppercase",
             PasswordRule::Digit => "invalid_password_digit",
             PasswordRule::Symbol => "invalid_password_symbol",
+            PasswordRule::Letter => "invalid_password_letter",
             PasswordRule::MaxRepeat(_) => "invalid_password_repeat",
             #[cfg(feature = "password-strength")]
             PasswordRule::Strength(_) => "invalid_password_strength",
@@ -213,6 +238,7 @@ impl PasswordRule {
             PasswordRule::Uppercase => StringValidation::PasswordUppercase,
             PasswordRule::Digit => StringValidation::PasswordDigit,
             PasswordRule::Symbol => StringValidation::PasswordSymbol,
+            PasswordRule::Letter => StringValidation::PasswordLetter,
             PasswordRule::MaxRepeat(max_repeat) => StringValidation::PasswordRepeat { max_repeat },
             #[cfg(feature = "password-strength")]
             PasswordRule::Strength(min_score) => StringValidation::PasswordStrength { min_score },
@@ -227,6 +253,7 @@ impl PasswordRule {
             PasswordRule::Symbol => s
                 .chars()
                 .any(|c| !c.is_alphanumeric() && !c.is_whitespace()),
+            PasswordRule::Letter => s.chars().any(char::is_alphabetic),
             PasswordRule::MaxRepeat(max) => {
                 let mut run = (None, 0);
                 s.chars().all(|c| {
@@ -251,6 +278,7 @@ impl PasswordRule {
             PasswordRule::Uppercase => ("uppercase", true.into()),
             PasswordRule::Digit => ("digit", true.into()),
             PasswordRule::Symbol => ("symbol", true.into()),
+            PasswordRule::Letter => ("letter", true.into()),
             PasswordRule::MaxRepeat(n) => ("maxRepeat", n.into()),
             #[cfg(feature = "password-strength")]
             PasswordRule::Strength(n) => ("minScore", n.into()),
@@ -278,6 +306,13 @@ impl Kind {
             Kind::Contains(_) => "invalid_contains",
             #[cfg(feature = "regex")]
             Kind::Pattern(_) => "invalid_regex",
+            Kind::NotStartsWith(_) => "invalid_not_starts_with",
+            Kind::NotEndsWith(_) => "invalid_not_ends_with",
+            #[cfg(feature = "regex")]
+            Kind::NotPattern(_) => "invalid_not_regex",
+            Kind::NotOneOf(_) => "excluded_value",
+            Kind::UuidVersion(_) => "invalid_uuid_version",
+            Kind::DateFormat(_) => "invalid_date_format",
             Kind::Format(f) => f.key(),
             Kind::Password(r) => r.key(),
             Kind::Rule(r) => r.key(),
@@ -331,6 +366,25 @@ impl Kind {
             }),
             #[cfg(feature = "regex")]
             Kind::Pattern(p) if !p.is_match(s) => invalid(StringValidation::Regex),
+            Kind::NotStartsWith(p) if s.starts_with(p.as_str()) => {
+                invalid(StringValidation::NotStartsWith { prefix: p.clone() })
+            }
+            Kind::NotEndsWith(p) if s.ends_with(p.as_str()) => {
+                invalid(StringValidation::NotEndsWith { suffix: p.clone() })
+            }
+            #[cfg(feature = "regex")]
+            Kind::NotPattern(p) if p.is_match(s) => invalid(StringValidation::NotRegex),
+            Kind::NotOneOf(options) if options.iter().any(|o| o == s) => {
+                Some(IssueCode::ExcludedValue {
+                    options: options.clone(),
+                })
+            }
+            Kind::UuidVersion(v) if !(is_valid_uuid(s) && s.as_bytes()[14] == b'0' + v) => {
+                invalid(StringValidation::UuidVersion { version: *v })
+            }
+            Kind::DateFormat(f) if !f.is_match(s) => invalid(StringValidation::DateFormat {
+                format: f.as_str().to_string(),
+            }),
             Kind::Format(f) if !f.check(s) => invalid(f.validation()),
             Kind::Password(r) if !r.check(s) => invalid(r.validation()),
             #[cfg(feature = "crypto")]

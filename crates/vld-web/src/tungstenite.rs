@@ -1,12 +1,12 @@
 //! # `vld_web::tungstenite` — validated WebSocket messages for `vld`
 //!
 //! Decode, encode and answer [`tungstenite::Message`]s whose payload is a
-//! JSON message. Works with tungstenite 0.26 – 0.30 (the dependency is
-//! `>=0.26, <0.31`, no default features), so it serves
+//! JSON message. tungstenite 0.30 (no default features; 0.26 – 0.29 were
+//! supported up to vld 0.9.x), so it serves
 //! [tokio-tungstenite](https://docs.rs/tokio-tungstenite) and
 //! [async-tungstenite](https://docs.rs/async-tungstenite) too: both
 //! re-export the same `Message` type (`tokio_tungstenite::tungstenite::Message`)
-//! — use the tungstenite version your WebSocket crate depends on.
+//! — when your WebSocket crate depends on tungstenite 0.30.
 //!
 //! | Function | Use case |
 //! |---|---|

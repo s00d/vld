@@ -1,9 +1,6 @@
 //! Shared HTTP conformance suite (see `crate::conformance`).
-//! Compiled once per ntex major (`ntex3.rs` / `ntex4.rs`).
 
-#[allow(unused_imports)]
-use super::compat::TestRequestExt;
-use super::{ntex, vld_ntex};
+use super::vld_ntex;
 use crate::conformance::{
     Cookies, Headers, PathId, PathNone, PathStr, Query, Request, Response, User,
 };
@@ -53,7 +50,7 @@ async fn send(r: Request) -> Response {
     let mut req = test::TestRequest::default()
         .uri(&r.uri)
         .method(Method::from_bytes(r.method.as_bytes()).unwrap())
-        .set_payload(r.body);
+        .payload(r.body);
     for (k, v) in r.headers {
         req = req.header(k, HeaderValue::from_bytes(&v).unwrap());
     }
