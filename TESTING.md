@@ -23,9 +23,7 @@ except checks the public API cannot make: `crates/vld/src/error/code.rs` and `er
 
 Group crates (`vld-web`, `vld-openapi`, `vld-data`, `vld-app`): one directory per integration,
 `crates/<group>/tests/it/<integration>/`, compiled by `main.rs` only with that integration's feature
-(`#[cfg(feature = "axum")] mod axum;`). A dependency with several majors has one wrapper file per
-major (`tests/it/sqlx08.rs`, `sqlx09.rs`, `ntex3.rs`, …) that compiles the shared directory against
-that major, the same way as `src/`. Tests are stories through the real framework (a request through
+(`#[cfg(feature = "axum")] mod axum;`). Tests are stories through the real framework (a request through
 the router, a row through the database layer, a config file through the loader), covering every
 extractor / entry point the module exports, the error response and the OpenAPI output. Every
 `vld-web` module also runs the shared HTTP conformance suite (`crates/vld-web/tests/it/conformance/`).

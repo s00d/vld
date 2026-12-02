@@ -1,8 +1,8 @@
 # Architecture
 
-How the workspace is split into crates, how one crate supports several majors
-of a dependency, and how it is tested and released. Read this before adding
-an integration or a dependency major.
+How the workspace is split into crates, which dependency versions an
+integration supports, and how it is tested and released. Read this before
+adding an integration or moving one to a new dependency major.
 
 ## Crates
 
@@ -40,35 +40,16 @@ A module exposes the same items the old single-integration crate did
 modules of one group lives in a private or `#[doc(hidden)]` module of that
 group (`vld_web::common`, `vld_data::db`).
 
-### Several majors of one dependency
+### One version per dependency
 
-A dependency supported in more than one major (ntex 3 / 4, utoipa 5 / 6,
-schemars 0.9 / 1, sqlx 0.8 / 0.9, sea-orm 1 / 2, redis 0.x / 1, lapin 2 / 3 / 4)
-is an optional dependency per major, renamed (`ntex3`, `ntex4`), with one
-feature and one module per major. The majors are additive: any set of them can
-be enabled together (docs.rs builds with `all-features`, and a dependency graph
-that enables two majors still compiles).
-
-The implementation is written once, against an alias, and compiled once per
-major:
-
-```text
-src/ntex3.rs         use ::ntex3 as ntex;  #[path = "ntex/shared.rs"] mod shared;
-                     pub use shared::*;    mod compat { /* ntex 3 only */ }
-src/ntex4.rs         same with ::ntex4
-src/ntex/shared.rs   the implementation: `use super::ntex;`, `super::compat::…`
-```
-
-`shared.rs` never tests a major feature with `cfg`: both majors may be on at
-once. What differs between majors (a trait signature, a type alias, a match
-arm only one major has) lives in the wrapper's `compat` module, behind a
-function, type or macro both `compat`s define with the same name. Features
-that apply to every major (`ntex-compress`, sea-orm `with-*`, `postgres`)
-forward to each optional dependency with `dep?/feature` and may be tested with
-`cfg` in `shared.rs`.
-
-A dependency with one public API across a version range (warp 0.3–0.4, tonic
-0.12–0.14, config 0.14–0.15) keeps one module and a range requirement.
+Each integration supports the newest released major of its dependency: one
+optional dependency, one feature and one module, all named after the
+dependency (`ntex`, `utoipa`, `schemars`, `sqlx`, `sea-orm` / `sea_orm`,
+`redis`, `lapin`, `bson`), and a requirement on that major only (`ntex =
+"4.7"`, `warp = "0.4"`). A new major of a dependency replaces the old one in
+the next vld minor release: no per-major features, renamed dependencies or
+shared implementations. Which vld release supported an older major is listed
+in the docs (Guides → Dropped dependency versions) and in CHANGELOG.md.
 
 ### Macros
 
@@ -78,30 +59,30 @@ re-exported from its module:
 
 ```rust
 #[doc(hidden)] #[macro_export]
-macro_rules! __utoipa5_impl_to_schema { /* uses $crate::utoipa5::… */ }
-pub use crate::__utoipa5_impl_to_schema as impl_to_schema;   // in mod utoipa5
+macro_rules! __utoipa_impl_to_schema { /* uses $crate::utoipa::… */ }
+pub use crate::__utoipa_impl_to_schema as impl_to_schema;   // in mod utoipa
 ```
 
-Users write `vld_openapi::utoipa5::impl_to_schema!(T)`. Macros used only inside
+Users write `vld_openapi::utoipa::impl_to_schema!(T)`. Macros used only inside
 a crate are not exported.
 
 ## Where the former crates went
 
-| 0.7 crate | 0.8 location | feature |
+| 0.7 crate | location (since 0.10, without major suffixes) | feature |
 |---|---|---|
 | `vld-http-common` | `vld_web::common` (public, for custom adapters) | — |
 | `vld-axum`, `vld-actix`, `vld-poem`, `vld-rocket`, `vld-salvo`, `vld-warp`, `vld-rama`, `vld-tower`, `vld-tonic` | `vld_web::<name>` | `<name>` |
-| `vld-ntex` | `vld_web::ntex3`, `vld_web::ntex4` | `ntex-3`, `ntex-4`, `ntex-compress` |
-| `vld-utoipa` | `vld_openapi::utoipa5`, `::utoipa6` | `utoipa-5`, `utoipa-6` |
-| `vld-schemars`, `vld-aide` | `vld_openapi::schemars0`, `::schemars1`; the validator is `vld_openapi::validator` (always on); aide uses the schemars module of its schemars major | `schemars-0`, `schemars-1` |
+| `vld-ntex` | `vld_web::ntex` | `ntex`, `ntex-compress` |
+| `vld-utoipa` | `vld_openapi::utoipa` | `utoipa` |
+| `vld-schemars`, `vld-aide` | `vld_openapi::schemars` (also for aide); the validator is `vld_openapi::validator` (always on) | `schemars` |
 | `vld-ts` | `vld::ts` | `vld/ts` |
 | `vld-fake` | `vld::fake` | `vld/fake` |
-| `vld-sqlx` | `vld_data::sqlx08`, `::sqlx09` | `sqlx-0_8`, `sqlx-0_9` + `postgres` / `mysql` / `sqlite` |
+| `vld-sqlx` | `vld_data::sqlx` | `sqlx` + `postgres` / `mysql` / `sqlite` |
 | `vld-diesel` | `vld_data::diesel` | `diesel` + `postgres` / `mysql` / `sqlite` |
-| `vld-sea` | `vld_data::sea1`, `::sea2` | `sea-orm-1`, `sea-orm-2` + `with-*`, `postgres-array` |
+| `vld-sea` | `vld_data::sea_orm` | `sea-orm` + `with-*`, `postgres-array` |
 | `vld-surrealdb` | `vld_data::surrealdb` | — (no dependency) |
-| `vld-redis` | `vld_data::redis0`, `::redis1` | `redis-0`, `redis-1`, `redis-aio`, `redis-aio-tokio` |
-| `vld-lapin` | `vld_data::lapin2`, `::lapin3`, `::lapin4` | `lapin-2`, `lapin-3`, `lapin-4` |
+| `vld-redis` | `vld_data::redis` | `redis`, `redis-aio`, `redis-aio-tokio` |
+| `vld-lapin` | `vld_data::lapin` | `lapin` |
 | `vld-config` | `vld_app::config` | `config-rs`, `figment` |
 | `vld-clap` | `vld_app::clap` | `clap` |
 | `vld-tauri` | `vld_app::tauri` | — (no dependency) |
@@ -109,13 +90,13 @@ a crate are not exported.
 | `vld-integration-common` | `vld::form`, `vld::error::{format_path, flatten_issues}`; the DB wrapper macros in `vld_data::db` | — |
 
 The backend features `postgres` / `mysql` / `sqlite` apply to every enabled
-driver (`sqlx08?/postgres`, `diesel?/postgres`, …). diesel's postgres and
+driver (`sqlx?/postgres`, `diesel?/postgres`). diesel's postgres and
 mysql backends link libpq / libmysqlclient.
 
 ## Rust versions
 
 Every crate declares `rust-version = "1.90"`; features whose dependencies need a newer
-compiler (salvo, rama, ntex 4, rig, sqlx 0.9, sea-orm 2) are listed in MSRV.md. CI builds
+compiler (salvo, rama, ntex, rig, sqlx, sea-orm) are listed in MSRV.md. CI builds
 with the pinned Rust 1.100.
 
 ## Tests
@@ -128,12 +109,11 @@ feature:
 crates/vld-web/tests/it/main.rs        #[cfg(feature = "axum")] mod axum; …
 crates/vld-web/tests/it/conformance/   the shared HTTP suite (was vld-http-common's
                                        `conformance` feature, now test-only)
-crates/vld-web/tests/it/ntex/          shared ntex tests, compiled by ntex3.rs / ntex4.rs
-                                       wrappers the same way as src
+crates/vld-web/tests/it/ntex/          the ntex tests
 ```
 
 `cargo test -p <group> --all-features` builds the group once and runs every
-integration and every major. `cargo hack clippy -p <group> --each-feature
+integration. `cargo hack clippy -p <group> --each-feature
 --lib` proves each feature compiles on its own.
 
 ## CI and release
@@ -141,8 +121,8 @@ integration and every major. `cargo hack clippy -p <group> --each-feature
 - CI: one Linux job per crate group (clippy with all features and each feature
   alone, then tests; openapi and app share a job), one job each on macOS and
   Windows running every group's tests (`just test`), and a `misc` job (fmt,
-  docs, deny, package, fuzz, playground). Feature pairs, MSRV toolchains and
-  minimal versions stay in the manual `extended` job.
+  docs, deny, package, fuzz, playground). Feature pairs and MSRV toolchains stay
+  in the manual `extended` job.
 - Releases: Actions -> CI -> Run workflow with a version bumps every crate,
   tags, and publishes the six crates from CI with crates.io trusted publishing
   (PUBLISHING.md).

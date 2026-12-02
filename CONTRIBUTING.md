@@ -11,7 +11,7 @@
 | `examples/playground` | an app that uses many crates together |
 | `docs/` | documentation site (Nuxt Content) |
 
-All crates share one version and are released together (`PUBLISHING.md`). How the crates are split and how several majors of a dependency are supported: `ARCHITECTURE.md`. How tests are written: `TESTING.md`.
+All crates share one version and are released together (`PUBLISHING.md`). How the crates are split and which dependency versions are supported: `ARCHITECTURE.md`. How tests are written: `TESTING.md`.
 
 ## CI recipes
 
@@ -42,13 +42,12 @@ Groups: `core` (`vld` + `vld-derive`), `web`, `openapi`, `data`, `app` (`vld-<gr
 | `wasm` | `vld` (with `vld::form`) for `wasm32` |
 | `powerset` | every pair of `vld` features compiles (slow) |
 | `msrv` | every crate on its `rust-version`, and the features that need more on theirs (`MSRV.md`) |
-| `minimal` | lowest allowed dependency versions (nightly) |
 | `semver` | `cargo semver-checks` against the latest crates.io release |
 | `clean` | `cargo clean` and `fuzz/target` |
 
-`wasm`, `powerset`, `msrv`, `minimal` and the Windows / macOS tests run only before a release (Actions → CI → Run workflow).
+`wasm`, `powerset`, `msrv` and the Windows / macOS tests run only before a release (Actions → CI → Run workflow).
 
-Every supported major of a dependency is its own feature (`redis-0` / `redis-1`, `sqlx-0_8` / `sqlx-0_9`, …) and the majors combine, so `--all-features` builds every integration and every major of a group at once. Builds are `--locked` and use the `ci` profile (`target/ci`). vld-data's diesel `postgres` / `mysql` need `libpq` / `libmysqlclient`.
+Each integration supports only the newest major of its dependency, under a feature named after it (`redis`, `sqlx`, …), so `--all-features` builds every integration of a group at once. Builds are `--locked` and use the `ci` profile (`target/ci`). vld-data's diesel `postgres` / `mysql` need `libpq` / `libmysqlclient`.
 
 ## Snapshots
 

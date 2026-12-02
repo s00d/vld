@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Breaking changes
+
+- Each integration supports only the newest released major of its library; features and modules lose their version suffix. The older majors were supported up to vld 0.9.x (list: [Dropped dependency versions](https://s00d.github.io/vld/guides/dropped-versions); guide: [From 0.9 to 0.10](https://s00d.github.io/vld/guides/migration#from-09-to-010)).
+  - vld-web: ntex 3 dropped (feature `ntex-3`, module `vld_web::ntex3` removed); `ntex-4` → `ntex`, `vld_web::ntex4` → `vld_web::ntex` (ntex 4.7+). `features = ["ntex-4"]` → `["ntex"]`.
+  - vld-web: warp 0.3 dropped (`warp = "0.4"`), tonic 0.12 / 0.13 dropped (`tonic = "0.14"`), tungstenite 0.26 – 0.29 dropped (`tungstenite = "0.30"`); feature names unchanged.
+  - vld-openapi: utoipa 5 dropped (feature `utoipa-5`, module `vld_openapi::utoipa5` removed); `utoipa-6` → `utoipa`, `vld_openapi::utoipa6` → `vld_openapi::utoipa`. `features = ["utoipa-5"]` / `["utoipa-6"]` → `["utoipa"]` (utoipa 6).
+  - vld-openapi: schemars 0.9 dropped, and with it aide 0.15 (feature `schemars-0`, module `vld_openapi::schemars0` removed); `schemars-1` → `schemars`, `vld_openapi::schemars1` → `vld_openapi::schemars`. `features = ["schemars-1"]` → `["schemars"]` (schemars 1, aide 0.16).
+  - vld-data: SQLx 0.8 dropped (feature `sqlx-0_8`, module `vld_data::sqlx08` removed); `sqlx-0_9` → `sqlx`, `vld_data::sqlx09` → `vld_data::sqlx`. `features = ["sqlx-0_9", "postgres"]` → `["sqlx", "postgres"]`.
+  - vld-data: SeaORM 1 dropped (feature `sea-orm-1`, module `vld_data::sea1` removed); `sea-orm-2` → `sea-orm`, `vld_data::sea2` → `vld_data::sea_orm` (`vld_data::sea_orm::impl_vld_before_save!`). `features = ["sea-orm-2"]` → `["sea-orm"]`.
+  - vld-data: redis 0.x dropped (feature `redis-0`, module `vld_data::redis0` removed); `redis-1` → `redis`, `vld_data::redis1` → `vld_data::redis`. `features = ["redis-1"]` → `["redis"]`.
+  - vld-data: lapin 2 and 3 dropped (features `lapin-2` / `lapin-3`, modules `vld_data::lapin2` / `lapin3` removed); `lapin-4` → `lapin`, `vld_data::lapin4` → `vld_data::lapin`. `features = ["lapin-4"]` → `["lapin"]`.
+  - vld-data: bson 2 dropped (feature `bson-2`, module `vld_data::bson2` removed); `bson-3` → `bson`, `vld_data::bson3` → `vld_data::bson`. `features = ["bson-3"]` → `["bson"]`.
+  - vld-app: config 0.14 dropped (`config = "0.15"`); feature `config-rs` unchanged.
+  - The minimum Rust of the kept majors is unchanged (MSRV.md): `ntex` 1.97, `sqlx` / `sea-orm` 1.94, the rest 1.90.
+
 
 ## [0.9.0] - 2026-11-21
 
