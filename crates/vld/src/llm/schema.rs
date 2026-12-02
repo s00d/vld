@@ -131,8 +131,26 @@ impl Cx<'_> {
                 "properties" | "$defs" | "patternProperties" | "dependentSchemas" => {
                     match val.as_object() {
                         Some(map) => {
+                            // A key only `x-rules` mention is an untyped `{}`:
+                            // it takes the schema of the field a comparison
+                            // pairs it with (`confirmed`), else it is left out
+                            // (the rules note names it).
+                            let rules = obj
+                                .get("x-rules")
+                                .filter(|_| llm && k == "properties")
+                                .map(crate::object::ObjectRules::from_json);
                             let mut m = Map::new();
                             for (n, s) in map {
+                                let mut s = s;
+                                if let Some(r) = &rules
+                                    && is_any(s)
+                                    && r.mentions_top_level(n)
+                                {
+                                    match r.compare_partner(n).and_then(|o| map.get(o)) {
+                                        Some(typed) if !is_any(typed) => s = typed,
+                                        _ => continue,
+                                    }
+                                }
                                 m.insert(n.clone(), self.schema(s, &at(&format!("/{n}")))?);
                             }
                             Value::Object(m)
@@ -227,7 +245,7 @@ impl Cx<'_> {
 
         // vld's cross-field rules: one English sentence per rule.
         if let Some(r) = out.get("x-rules").filter(|r| !allowed(p, "x-rules", r)) {
-            notes.push(rules_note(r));
+            notes.push(rules_note(r, out.get("properties")));
             out.remove("x-rules");
         }
         let keys: Vec<String> = out.keys().cloned().collect();
@@ -456,14 +474,31 @@ fn contains_all_note(all_of: &Value) -> Option<String> {
 }
 
 /// Description text for vld's `x-rules`: each rule's default English message
-/// at its field (`` `vat_id`: Required when `country` is DE ``).
-fn rules_note(rules: &Value) -> String {
-    crate::object::ObjectRules::from_json(rules)
+/// at its field (`` `vat_id`: Required when `country` is DE ``), then the
+/// keys the rules read that are not in `props` (left out as untyped).
+fn rules_note(rules: &Value, props: Option<&Value>) -> String {
+    let rules = crate::object::ObjectRules::from_json(rules);
+    let mut parts: Vec<String> = rules
         .rules()
         .iter()
         .map(|r| format!("`{}`: {}", r.field, r.code().default_message()))
-        .collect::<Vec<_>>()
-        .join("; ")
+        .collect();
+    let mut absent: Vec<&str> = Vec::new();
+    for k in rules.top_level_keys() {
+        if props.and_then(|p| p.get(k)).is_none() && !absent.contains(&k) {
+            absent.push(k);
+        }
+    }
+    if !absent.is_empty() {
+        let keys: Vec<String> = absent.iter().map(|k| format!("`{k}`")).collect();
+        parts.push(format!("not in this schema: {}", keys.join(", ")));
+    }
+    parts.join("; ")
+}
+
+/// An untyped `{}` schema (accepts anything).
+fn is_any(v: &Value) -> bool {
+    v.as_object().is_some_and(Map::is_empty)
 }
 
 /// A dropped keyword as description text: `min length 2`, `pattern ^a+$`.

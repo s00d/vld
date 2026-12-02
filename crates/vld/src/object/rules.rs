@@ -428,6 +428,26 @@ impl ObjectRules {
         self.top_level_keys().any(|k| k == key)
     }
 
+    /// The top-level key a comparison (`same`, `confirmed`, `gt`, …) pairs
+    /// with the top-level key `key`: the value `key` holds is compared with
+    /// it, so it has the same shape.
+    #[cfg_attr(not(feature = "llm"), allow(dead_code))]
+    pub(crate) fn compare_partner(&self, key: &str) -> Option<&str> {
+        let top = |p: &str| !p.contains('.');
+        self.rules.iter().find_map(|r| {
+            if !matches!(r.spec.check, Check::Compare(_)) || !top(&r.field) || !top(&r.other) {
+                return None;
+            }
+            if r.other == key {
+                Some(r.field.as_str())
+            } else if r.field == key {
+                Some(r.other.as_str())
+            } else {
+                None
+            }
+        })
+    }
+
     /// The first path segment of every field a rule mentions, in order.
     pub(crate) fn top_level_keys(&self) -> impl Iterator<Item = &str> {
         self.rules.iter().flat_map(|r| {

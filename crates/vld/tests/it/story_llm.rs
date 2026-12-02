@@ -390,6 +390,48 @@ fn cross_field_rules_become_notes() {
     assert_eq!(generic["x-rules"].as_array().map(Vec::len), Some(2));
 }
 
+/// Given a request object whose rules read keys it does not declare
+/// (`confirmed`'s `password_confirmation`, a `coupon` condition)
+/// When LLM schemas are built for every provider
+/// Then the schema is accepted everywhere (OpenAI strict and Gemini reject
+/// an untyped `{}`): the confirmation key gets the confirmed field's schema,
+/// a key nothing types is left out and named in the description; Generic
+/// keeps the `{}` properties.
+#[test]
+fn rule_only_keys_are_typed_or_left_out() {
+    let req = vld::object()
+        .field("password", vld::string().min(8))
+        .field_optional("country", vld::string())
+        .rules(
+            vld::object_rules()
+                .confirmed("password")
+                .required_with("country", ["coupon"]),
+        );
+    for p in [
+        Provider::OpenAiStrict,
+        Provider::Anthropic,
+        Provider::Gemini,
+    ] {
+        let out = req.llm_schema(p).unwrap_or_else(|e| panic!("{p:?}: {e}"));
+        let props = &out["properties"];
+        assert!(props.get("coupon").is_none(), "{p:?}: {out}");
+        let confirmation = &props["password_confirmation"];
+        let password = &props["password"];
+        match p {
+            // Strict: an optional property is nullable.
+            Provider::OpenAiStrict => {
+                assert_eq!(confirmation["type"], json!(["string", "null"]), "{out}")
+            }
+            _ => assert_eq!(confirmation, password, "{p:?}: {out}"),
+        }
+        let d = out["description"].as_str().unwrap();
+        assert!(d.ends_with("; not in this schema: `coupon`"), "{p:?}: {d}");
+    }
+    let generic = req.llm_schema(Provider::Generic).unwrap();
+    assert_eq!(generic["properties"]["password_confirmation"], json!({}));
+    assert_eq!(generic["properties"]["coupon"], json!({}));
+}
+
 /// Given model replies in the usual shapes (raw JSON, a fenced block after
 /// prose, JSON inside prose with braces in strings, no JSON at all)
 /// When parsed with `parse_llm`
