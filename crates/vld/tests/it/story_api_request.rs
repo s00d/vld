@@ -399,6 +399,100 @@ fn deny_unknown_fields_on_a_request() {
     assert_eq!(Strict::json_schema()["additionalProperties"], false);
 }
 
+#[derive(Debug, Default, Serialize, Deserialize, Validate)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+#[vld(
+    lenient,
+    rules = vld::object_rules()
+        .confirmed("password")
+        .required_with("zipCode", ["street"])
+)]
+struct Register {
+    #[vld(vld::string().min(8))]
+    password: String,
+    #[vld(vld::string().optional())]
+    street: Option<String>,
+    #[serde(rename(serialize = "zip"))]
+    #[vld(vld::string().optional())]
+    zip_code: Option<String>,
+}
+
+#[derive(Debug, Validate)]
+#[vld(dynamic, rules = vld::object_rules().gt("max", "min"))]
+struct Range {
+    #[vld(vld::number().int())]
+    min: i64,
+    #[vld(vld::number().int())]
+    max: i64,
+}
+
+/// Given a request type with `#[serde(deny_unknown_fields)]` and
+/// `#[vld(lenient, rules = …)]` (`confirmed`, `required_with` on a renamed
+/// key), and a `#[vld(dynamic)]` type with a `gt` rule
+/// When bodies are parsed, checked field by field, instances validated and
+/// the JSON Schema emitted
+/// Then `password_confirmation` passes `deny_unknown_fields` while other
+/// extra keys do not; rule issues come after the field ones at the target's
+/// path; `validate()` reads serialize names and `None` as absent; lenient
+/// results carry the rule issues; the schema keeps
+/// `additionalProperties: false` with a `{}` property for the confirmation
+/// key; rules rebuilt per parse (`dynamic`) behave the same.
+#[test]
+fn struct_rules_with_deny_unknown_fields() {
+    let ok = json!({"password": "secret123", "password_confirmation": "secret123"});
+    assert!(Register::vld_parse_value(&ok).is_ok());
+
+    let bad = json!({"password": "secret123", "password_confirmation": "x",
+        "street": "Main St", "other": 1});
+    let err = Register::vld_parse_value(&bad).unwrap_err();
+    assert_eq!(
+        issues(&err),
+        iss(&[
+            (".other", "unrecognized_field"),
+            (".password", "field_compare"),
+            (".zipCode", "required"),
+        ])
+    );
+
+    let err = Register::validate(&Register {
+        password: "secret123".into(),
+        street: Some("Main St".into()),
+        zip_code: None,
+    })
+    .unwrap_err();
+    assert_eq!(
+        issues(&err),
+        iss(&[(".password", "field_compare"), (".zip", "required")])
+    );
+
+    let fields = Register::validate_fields(&bad).unwrap();
+    let password = fields.iter().find(|f| f.name == "password").unwrap();
+    assert_eq!(
+        password.result.as_ref().unwrap_err().issues[0].code.key(),
+        "field_compare"
+    );
+    let lenient = Register::parse_lenient(&bad).unwrap();
+    let names: Vec<&str> = lenient
+        .error_fields()
+        .iter()
+        .map(|f| f.name.as_str())
+        .collect();
+    assert_eq!(names, ["password", "zipCode"]);
+
+    #[cfg(feature = "openapi")]
+    {
+        let schema = Register::json_schema();
+        assert_eq!(schema["additionalProperties"], false);
+        assert_eq!(schema["properties"]["password_confirmation"], json!({}));
+        assert_eq!(schema["x-rules"].as_array().unwrap().len(), 2);
+    }
+
+    let r = Range::vld_parse_value(&json!({"min": 1, "max": 2})).unwrap();
+    assert_eq!((r.min, r.max), (1, 2));
+    let err = Range::vld_parse_value(&json!({"min": 2, "max": 2})).unwrap_err();
+    assert_eq!(issues(&err), iss(&[(".max", "field_compare")]));
+}
+
 #[derive(Debug, Serialize, Deserialize, Validate)]
 pub struct Wizard {
     #[serde(rename = "userName")]

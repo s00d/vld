@@ -20,7 +20,6 @@ pub(crate) enum Mode {
     Parse,
     /// A serialized Rust value (`validate()`): serde writes `None` as `null`,
     /// so `null` counts as absent.
-    #[allow(dead_code)]
     Serialized,
 }
 
@@ -445,6 +444,59 @@ impl ObjectRules {
             }
         }
         errors
+    }
+
+    /// The same rules with the first segment of every path renamed by `f`
+    /// (struct `validate()`: deserialize to serialize names).
+    pub(crate) fn map_top_level(&self, f: &dyn Fn(&str) -> String) -> ObjectRules {
+        let map = |p: &String| match p.split_once('.') {
+            Some((head, rest)) => format!("{}.{rest}", f(head)),
+            None if p.is_empty() => String::new(),
+            None => f(p),
+        };
+        ObjectRules {
+            rules: self
+                .rules
+                .iter()
+                .map(|r| Rule {
+                    field: map(&r.field),
+                    other: map(&r.other),
+                    fields: r.fields.iter().map(map).collect(),
+                    ..r.clone()
+                })
+                .collect(),
+            messages: self.messages.clone(),
+        }
+    }
+
+    /// Add the rules to an object JSON Schema: an optional `{}` property for
+    /// each mentioned top-level key that is not declared, and `x-rules`
+    /// (appended to any already there).
+    #[cfg(feature = "openapi")]
+    pub(crate) fn extend_schema(&self, schema: &mut Value) {
+        let Some(obj) = schema.as_object_mut() else {
+            return;
+        };
+        let props = obj
+            .entry("properties")
+            .or_insert_with(|| Value::Object(Map::new()));
+        if let Some(props) = props.as_object_mut() {
+            for key in self.top_level_keys() {
+                props
+                    .entry(key)
+                    .or_insert_with(|| Value::Object(Map::new()));
+            }
+        }
+        let rules = self.to_json();
+        if rules.is_empty() {
+            return;
+        }
+        match obj.get_mut("x-rules").and_then(Value::as_array_mut) {
+            Some(existing) => existing.extend(rules),
+            None => {
+                obj.insert("x-rules".into(), Value::Array(rules));
+            }
+        }
     }
 
     /// The `x-rules` JSON Schema extension: one object per rule

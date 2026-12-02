@@ -458,16 +458,11 @@ impl crate::openapi::JsonSchema for ZObject {
             .filter(|f| f.schema.dyn_is_required())
             .map(|f| f.name.as_str())
             .collect();
-        let mut props: Map<String, Value> = self
+        let props: Map<String, Value> = self
             .fields
             .iter()
             .map(|f| (f.name.clone(), f.schema.dyn_json_schema()))
             .collect();
-        for key in self.rules.iter().flat_map(|r| r.top_level_keys()) {
-            props
-                .entry(key)
-                .or_insert_with(|| Value::Object(Map::new()));
-        }
         let mut schema = serde_json::json!({
             "type": "object",
             "properties": props,
@@ -485,9 +480,8 @@ impl crate::openapi::JsonSchema for ZObject {
         if let Some(max) = self.max_keys {
             schema["maxProperties"] = serde_json::json!(max);
         }
-        let rules: Vec<Value> = self.rules.iter().flat_map(|r| r.to_json()).collect();
-        if !rules.is_empty() {
-            schema["x-rules"] = Value::Array(rules);
+        for rules in &self.rules {
+            rules.extend_schema(&mut schema);
         }
         schema
     }

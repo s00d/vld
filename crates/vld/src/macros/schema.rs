@@ -12,7 +12,8 @@ macro_rules! __vld_resolve_key {
     };
 }
 
-/// Filter `#[into_params(...)]` off struct attributes, then emit attrs + items together.
+/// Filter `#[into_params(...)]` and `#[vld(...)]` off struct attributes, then
+/// emit attrs + items together.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __vld_struct_attrs {
@@ -26,6 +27,17 @@ macro_rules! __vld_struct_attrs {
     (
         @filter [$($acc:tt)*]
         #[ into_params ( $($p:tt)* ) ]
+        $(#[ $($rest:tt)* ])*
+        body: { $($body:tt)* }
+    ) => {
+        $crate::__vld_struct_attrs!(@filter [$($acc)*]
+            $(#[ $($rest)* ])*
+            body: { $($body)* }
+        );
+    };
+    (
+        @filter [$($acc:tt)*]
+        #[ vld ( $($p:tt)* ) ]
         $(#[ $($rest:tt)* ])*
         body: { $($body:tt)* }
     ) => {
@@ -223,10 +235,30 @@ macro_rules! schema {
             /// or serialize name (`ser == true`, `validate()`).
             #[doc(hidden)]
             pub fn __vld_key(__vld_field: &str, __vld_ser: bool) -> &'static str {
+                $crate::__private::key_of(Self::__vld_keys(), __vld_field, __vld_ser)
+            }
+
+            /// Serialize name of the field with the deserialize name `de`
+            /// (rule paths in `validate()`).
+            #[doc(hidden)]
+            pub fn __vld_ser_key(__vld_de: &str) -> ::std::string::String {
+                $crate::__private::ser_key_of(Self::__vld_keys(), __vld_de)
+            }
+
+            /// The struct's `#[vld(rules = ...)]`, built once per process.
+            #[doc(hidden)]
+            pub fn __vld_rules() -> ::std::option::Option<&'static $crate::object::ObjectRules> {
+                $crate::schema!(@rules $(#[ $($struct_attr)* ])*)
+            }
+
+            #[doc(hidden)]
+            pub fn __vld_keys()
+                -> &'static [(&'static str, ::std::string::String, ::std::string::String)]
+            {
                 static __VLD_KEYS: ::std::sync::OnceLock<
                     ::std::vec::Vec<(&'static str, ::std::string::String, ::std::string::String)>,
                 > = ::std::sync::OnceLock::new();
-                let __vld_keys = __VLD_KEYS.get_or_init(|| {
+                __VLD_KEYS.get_or_init(|| {
                     #[allow(unused_variables)]
                     let __vld_struct_attrs: &[&str] = &[$(stringify!($($struct_attr)*)),*];
                     ::std::vec![$(
@@ -237,8 +269,7 @@ macro_rules! schema {
                             __vld_struct_attrs,
                         )
                     ),*]
-                });
-                $crate::__private::key_of(__vld_keys, __vld_field, __vld_ser)
+                })
             }
 
             #[doc(hidden)]
@@ -261,6 +292,18 @@ macro_rules! schema {
                             &mut __vld_errors,
                         );
                 )*
+
+                let __vld_rules = $crate::__private::rules_for(
+                    Self::__vld_rules(),
+                    __vld_ser,
+                    &Self::__vld_ser_key,
+                );
+                $crate::__private::check_rules(
+                    __vld_obj,
+                    __vld_rules.as_deref(),
+                    __vld_ser,
+                    &mut __vld_errors,
+                );
 
                 // A field may fail with an issue-less error: check the values too.
                 if !__vld_errors.is_empty() $(|| $field_name.is_none())* {
@@ -331,7 +374,7 @@ macro_rules! schema {
                     use $crate::openapi::JsonSchema as _;
                     static __VLD_JSON_SCHEMA: $crate::__private::JsonSchemaCell =
                         $crate::__private::JsonSchemaCell::new();
-                    __VLD_JSON_SCHEMA.get_or_init(|| $crate::__private::object_schema(::std::vec![
+                    __VLD_JSON_SCHEMA.get_or_init(|| $crate::__private::with_rules($crate::__private::object_schema(::std::vec![
                         $(
                             {
                                 let __vld_field_schema = $schema;
@@ -342,7 +385,7 @@ macro_rules! schema {
                                 )
                             }
                         ),*
-                    ])).clone()
+                    ]), Self::__vld_rules())).clone()
                 }
 
                 /// Minimal OpenAPI 3.1 document with this struct and every
@@ -414,6 +457,20 @@ macro_rules! schema {
         }
     };
 
+    // Find `#[vld(rules = ...)]`: the rules, cached once per process.
+    (@rules) => {
+        ::std::option::Option::None::<&'static $crate::object::ObjectRules>
+    };
+    (@rules #[ vld ( rules = $($e:tt)+ ) ] $(#[ $($rest:tt)* ])*) => {
+        ::std::option::Option::Some($crate::__vld_cached!($crate::__private::object_rules($($e)+)))
+    };
+    (@rules #[ vld ( $($other:tt)* ) ] $(#[ $($rest:tt)* ])*) => {
+        ::std::compile_error!("schema!: unknown vld attribute; expected `rules = ...`")
+    };
+    (@rules #[ $($skip:tt)* ] $(#[ $($rest:tt)* ])*) => {
+        $crate::schema!(@rules $(#[ $($rest)* ])*)
+    };
+
     // Parse `#[into_params(..., parameter_in = ..., ...)]` for [`OpenApiParameterIn`].
     (@param_in) => {
         None::<&'static str>
@@ -483,7 +540,7 @@ macro_rules! schema_validated {
         }
 
         // 2. Generate validate_fields + parse_lenient (same as impl_validate_fields!)
-        $crate::impl_validate_fields!(@keyed $name {
+        $crate::impl_validate_fields!(@keyed $name [<$name>::__vld_rules()] {
             $( $field_name : $field_type => [<$name>::__vld_key(stringify!($field_name), false)] $schema ),*
         });
     };
