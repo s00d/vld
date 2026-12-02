@@ -171,7 +171,10 @@ fn matches(a: &str, v: &Value) -> String {
                 _ => {}
             }
             if crate::object::rules::is_numeric_text(s) {
-                alts.push(format!("{a} === Number({})", js_str(s)));
+                alts.push(format!(
+                    "((typeof {a} === \"number\" || (typeof {a} === \"string\" && {NUM_RE}.test({a}))) && Number({a}) === Number({}))",
+                    js_str(s)
+                ));
             }
             if alts.len() == 1 {
                 alts.remove(0)

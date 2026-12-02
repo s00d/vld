@@ -343,8 +343,8 @@ fn loose(actual: Option<&Value>, expected: &Value) -> bool {
         (Value::Bool(_), _) | (_, Value::Bool(_)) => {
             bool_like(a).is_some() && bool_like(a) == bool_like(expected)
         }
-        (Value::String(s), Value::Number(n)) | (Value::Number(n), Value::String(s)) => {
-            text_num(s).is_some() && text_num(s) == n.as_f64()
+        (Value::String(_) | Value::Number(_), Value::String(_) | Value::Number(_)) => {
+            numeric(a).is_some() && numeric(a) == numeric(expected)
         }
         _ => false,
     }
