@@ -854,3 +854,54 @@ fn struct_rules_in_schema_macro() {
         1
     );
 }
+
+vld::schema! {
+    #[derive(Debug, Default)]
+    #[vld(rules = vld::object_rules().confirmed("password").same("shipping.country", "country"))]
+    struct Checkout {
+        country: String => vld::string(),
+        password: String => vld::string().min(8),
+        shipping: serde_json::Value => vld::any(),
+    }
+}
+
+vld::impl_validate_fields!(Checkout {
+    country: String => vld::string(),
+    password: String => vld::string().min(8),
+    shipping: serde_json::Value => vld::any(),
+});
+
+/// Given a `schema!` struct with `#[vld(rules = …)]` and
+/// `impl_validate_fields!` on it,
+/// When a body is checked field by field and parsed leniently,
+/// Then the rules run there too, and each rule issue's path is relative to
+/// its field result like the field's own issues (`""` for `password`,
+/// `.country` for `shipping.country`).
+#[test]
+fn impl_validate_fields_runs_struct_rules_with_relative_paths() {
+    let body = json!({"country": "DE", "password": "short", "password_confirmation": "x",
+        "shipping": {"country": "FR"}});
+    let paths = |fields: &[vld::object::FieldResult]| -> Vec<(String, String, String)> {
+        fields
+            .iter()
+            .filter_map(|f| Some((f.name.clone(), f.result.as_ref().err()?)))
+            .flat_map(|(n, e)| {
+                e.issues
+                    .iter()
+                    .map(move |i| (n.clone(), i.path_string(), i.code.key().to_owned()))
+            })
+            .collect()
+    };
+    let want: Vec<(String, String, String)> = [
+        ("password", "", "too_small"),
+        ("password", "", "field_compare"),
+        ("shipping", ".country", "field_compare"),
+    ]
+    .map(|(a, b, c)| (a.to_owned(), b.to_owned(), c.to_owned()))
+    .into();
+    assert_eq!(paths(&Checkout::validate_fields(&body).unwrap()), want);
+    assert_eq!(
+        paths(Checkout::parse_lenient(&body).unwrap().fields()),
+        want
+    );
+}

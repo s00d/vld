@@ -243,6 +243,8 @@ pub fn check_rules(
 /// `validate_fields()` / `parse_lenient()`: put each rule issue into the
 /// [`FieldResult`] of its path's first segment (a passing field turns
 /// failed); a key with no result (`password_confirmation`) gets its own.
+/// The issue path becomes relative to that field, like the field's own
+/// issues (`shipping.country` reads `.country` in the `shipping` result).
 pub fn rules_into_results(
     obj: &Map<String, Value>,
     rules: Option<&ObjectRules>,
@@ -251,11 +253,14 @@ pub fn rules_into_results(
     let Some(rules) = rules else {
         return;
     };
-    for issue in rules.check(obj, Mode::Parse).issues {
+    for mut issue in rules.check(obj, Mode::Parse).issues {
         let name = match issue.path.first() {
             Some(PathSegment::Field(f)) => f.clone(),
             _ => String::new(),
         };
+        if !issue.path.is_empty() {
+            issue.path.remove(0);
+        }
         let pos = match results.iter().position(|r| r.name == name) {
             Some(i) => i,
             None => {
