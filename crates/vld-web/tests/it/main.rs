@@ -1,8 +1,7 @@
 //! `vld-web` behaviour tests, one test binary: the shared helpers
 //! (`common`), the shared HTTP conformance suite (`conformance`) and one
-//! module per framework, compiled with its feature. ntex tests are written
-//! once (`ntex/`) and compiled per major by `ntex3.rs` / `ntex4.rs`. See the
-//! workspace `TESTING.md`.
+//! module per framework, compiled with its feature. See the workspace
+//! `TESTING.md`.
 
 #[macro_use]
 mod conformance;
@@ -17,10 +16,8 @@ mod async_graphql;
 mod axum;
 #[cfg(feature = "lambda")]
 mod lambda;
-#[cfg(feature = "ntex-3")]
-mod ntex3;
-#[cfg(feature = "ntex-4")]
-mod ntex4;
+#[cfg(feature = "ntex")]
+mod ntex;
 #[cfg(feature = "poem")]
 mod poem;
 #[cfg(feature = "rama")]

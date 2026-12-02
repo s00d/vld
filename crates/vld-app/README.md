@@ -12,7 +12,7 @@ Validate what an application reads at its edges (config files, environment varia
 ```toml
 [dependencies]
 vld = "0.8"
-vld-app = { version = "0.8", features = ["config-rs"] }
+vld-app = { version = "0.10", features = ["config-rs"] }
 config = "0.15"
 ```
 
@@ -33,7 +33,7 @@ let settings: Settings = vld_app::config::from_config(&cfg)?; // every bad key r
 
 | Module | Feature | Library |
 |---|---|---|
-| `config` | `config-rs` and / or `figment` | config-rs 0.14 – 0.15, figment 0.10 |
+| `config` | `config-rs` and / or `figment` | config-rs 0.15 (0.14 was supported up to vld 0.9.x), figment 0.10 |
 | `env` | `env` and / or `dotenv` | environment variables (std), `.env` files (dotenvy 0.15) |
 | `clap` | `clap` (turns on `vld/derive`) | clap 4 |
 | `tauri` | — | Tauri IPC payloads (no `tauri` dependency) |

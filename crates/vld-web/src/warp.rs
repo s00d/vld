@@ -1,7 +1,7 @@
 //! # `vld_web::warp` — Warp integration for `vld`
 //!
-//! Validation [filters](warp::Filter) for [Warp](https://docs.rs/warp) 0.3
-//! and 0.4 (the dependency is `>=0.3, <0.5`; there are no version features).
+//! Validation [filters](warp::Filter) for [Warp](https://docs.rs/warp) 0.4
+//! (warp 0.3 was supported up to vld 0.9.x).
 //!
 //! | Filter / Function | Source |
 //! |-------------------|--------|

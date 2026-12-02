@@ -29,7 +29,7 @@ dotenv = ["env", "dep:dotenvy"]
 vld = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-config = { version = ">=0.14, <0.16", optional = true, default-features = false, features = ["toml", "json"] }
+config = { version = "0.15", optional = true, default-features = false, features = ["toml", "json"] }
 figment = { version = "0.10.10", optional = true, features = ["toml", "json", "env"] }
 clap = { version = "4", default-features = false, features = ["std"], optional = true }
 dotenvy = { version = "0.15", optional = true }
@@ -37,7 +37,7 @@ dotenvy = { version = "0.15", optional = true }
 # Library test features; tests of a module compile only with its feature.
 [dev-dependencies]
 vld = { workspace = true, features = ["derive"] }
-config = { version = ">=0.14, <0.16", features = ["toml", "json", "yaml"] }
+config = { version = "0.15", features = ["toml", "json", "yaml"] }
 figment = { version = "0.10", features = ["toml", "json", "env", "test"] }
 clap = { version = "4", features = ["derive"] }
 tempfile = "3"

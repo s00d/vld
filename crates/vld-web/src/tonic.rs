@@ -1,9 +1,9 @@
 #![allow(clippy::result_large_err)]
 //! # `vld_web::tonic` — tonic gRPC integration for `vld`
 //!
-//! Validate protobuf messages and gRPC metadata with `vld` schemas. Works
-//! with tonic 0.12 – 0.14 (the dependency is `>=0.12, <0.15`) and only uses
-//! `tonic::{Request, Status}`, so it needs no transport features.
+//! Validate protobuf messages and gRPC metadata with `vld` schemas. tonic 0.14
+//! (0.12 – 0.13 were supported up to vld 0.9.x); only `tonic::{Request,
+//! Status}` is used, so it needs no transport features.
 //!
 //! | Function | Use case |
 //! |---|---|
