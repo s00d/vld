@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Web framework integrations for the vld validation library: axum, actix-web, ntex, poem, Rocket, salvo, warp, rama, Tower, tonic, async-graphql, WebSocket (tungstenite, axum), AWS Lambda"
+description = "Web framework integrations for the vld validation library: axum, actix-web, ntex, poem, Rocket, salvo, warp, rama, Tower, tonic, async-graphql, WebSocket (tungstenite, axum), AWS Lambda, Laravel for Rust"
 documentation = "https://docs.rs/vld-web"
 keywords = ["validation", "web", "http", "extractor", "vld"]
 categories = ["web-programming", "web-programming::http-server"]
@@ -38,6 +38,9 @@ lambda = ["dep:lambda_http"]
 rmcp = ["dep:rmcp", "vld/llm"]
 # rig tools whose arguments are validated by vld (`vld_web::rig`).
 rig = ["dep:rig-core", "vld/llm"]
+# Laravel for Rust (`vld_web::laravel`), Rust 1.99. Turns on serde_json's
+# `arbitrary_precision` and `preserve_order` for the whole build (laravel-rust-http does).
+laravel = ["dep:laravel-rust"]
 
 [dependencies]
 vld = { workspace = true }
@@ -48,7 +51,9 @@ bytes = { workspace = true, optional = true }
 http = { workspace = true, optional = true }
 # Frameworks
 axum = { workspace = true, optional = true }
-actix-web = { version = "4.4", optional = true }
+# No default features: its `cookies` pulls cookie 0.16 (RUSTSEC-2026-0594, no fix);
+# VldCookie parses the Cookie header itself. Compression stays: VldJson / VldForm decode bodies.
+actix-web = { version = "4.4", optional = true, default-features = false, features = ["compress-brotli", "compress-gzip", "compress-zstd"] }
 ntex = { version = "4.7", default-features = false, optional = true }
 poem = { version = "3", optional = true }
 rocket = { version = "0.5", default-features = false, features = ["json"], optional = true }
@@ -66,6 +71,7 @@ tungstenite = { version = "0.30", default-features = false, optional = true }
 lambda_http = { version = "1", optional = true }
 rmcp = { version = "3.11", default-features = false, features = ["server"], optional = true }
 rig-core = { version = "0.47", default-features = false, optional = true }
+laravel-rust = { version = "0.1.4", default-features = false, optional = true }
 
 # Test runtimes and framework test features; tests of a framework compile
 # only with its feature.
@@ -78,6 +84,7 @@ http = { workspace = true }
 http-body-util = { workspace = true }
 bytes = { workspace = true }
 actix-rt = "2"
+actix-web = { version = "4.4", default-features = false, features = ["macros"] }
 ntex = { version = "4.7", default-features = false, features = ["tokio"] }
 flate2 = "1"
 poem = { version = "3", features = ["test"] }
@@ -93,6 +100,11 @@ tokio-tungstenite = "0.29"
 futures-util = { version = "0.3.28", default-features = false, features = ["sink"] }
 # rmcp: an in-process MCP client and server over a duplex pipe
 rmcp = { version = "3.11", default-features = false, features = ["server", "client", "macros"] }
+# laravel database rules (`unique` / `exists`) against an in-memory SQLite
+laravel-rust = { version = "0.1.4", default-features = false, features = ["database-sqlite"] }
+# serde_json number spoof regression test (common::story_adapter): the
+# private-key guard only matters with these on
+serde_json = { workspace = true, features = ["arbitrary_precision", "raw_value"] }
 
 [[example]]
 name = "axum_basic"
@@ -141,6 +153,10 @@ required-features = ["tower"]
 [[example]]
 name = "tonic_basic"
 required-features = ["tonic"]
+
+[[example]]
+name = "laravel_basic"
+required-features = ["laravel"]
 
 [package.metadata.docs.rs]
 all-features = true

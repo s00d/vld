@@ -96,7 +96,7 @@ fn first_value(s: &str) -> Option<Value> {
     while let Some(off) = s[i..].find(['{', '[']) {
         let start = i + off;
         let parsed = balanced_end(&s[start..]).and_then(|end| {
-            let v: Value = serde_json::from_str(&s[start..start + end]).ok()?;
+            let v: Value = crate::input::json_from_str(&s[start..start + end]).ok()?;
             Some((v, end))
         });
         match parsed {

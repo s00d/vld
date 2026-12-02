@@ -239,7 +239,7 @@ impl<T: Type + VldParse> ParsePayload for VldJson<T> {
 
     async fn from_request(request: &Request, body: &mut RequestBody) -> poem::Result<Self> {
         let data = Vec::<u8>::from_request(request, body).await?;
-        let value: Value = serde_json::from_slice(&data).map_err(|e| {
+        let value: Value = vld::input::json_from_slice(&data).map_err(|e| {
             validation_error(&VldError::single(
                 IssueCode::ParseError,
                 format!("Invalid JSON: {e}"),

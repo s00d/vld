@@ -160,6 +160,9 @@ struct Bounds<T> {
     /// `Some(custom message)` when the check is on.
     past: Option<Option<String>>,
     future: Option<Option<String>>,
+    /// `today_or_after()` / `today_or_before()` (dates only): `Some(custom message)`.
+    today_or_after: Option<Option<String>>,
+    today_or_before: Option<Option<String>>,
 }
 
 impl<T: PartialOrd> Bounds<T> {
@@ -169,6 +172,8 @@ impl<T: PartialOrd> Bounds<T> {
             max: None,
             past: None,
             future: None,
+            today_or_after: None,
+            today_or_before: None,
         }
     }
 
@@ -232,7 +237,41 @@ impl<T: PartialOrd> Bounds<T> {
         errors
     }
 
-    /// `base` plus `formatMinimum` / `formatMaximum` and `x-past` / `x-future`.
+    /// `today_or_after` / `today_or_before`: the existing `TooSmall` /
+    /// `TooBig` with `today` (shown as `display`) as the bound.
+    fn check_today(
+        &self,
+        v: &T,
+        today: impl FnOnce() -> (T, String),
+        origin: SizeOrigin,
+        value: &Value,
+    ) -> Vec<ValidationIssue> {
+        if self.today_or_after.is_none() && self.today_or_before.is_none() {
+            return Vec::new();
+        }
+        let (today, display) = today();
+        let mut issues = Vec::new();
+        if let Some(msg) = self.today_or_after.as_ref().filter(|_| *v < today) {
+            let code = IssueCode::TooSmall {
+                origin,
+                minimum: Value::String(display.clone()),
+                inclusive: true,
+            };
+            issues.push(ValidationIssue::with_override(code, msg.as_ref()).with_received(value));
+        }
+        if let Some(msg) = self.today_or_before.as_ref().filter(|_| *v > today) {
+            let code = IssueCode::TooBig {
+                origin,
+                maximum: Value::String(display),
+                inclusive: true,
+            };
+            issues.push(ValidationIssue::with_override(code, msg.as_ref()).with_received(value));
+        }
+        issues
+    }
+
+    /// `base` plus `formatMinimum` / `formatMaximum`, `x-past` / `x-future`
+    /// and `x-todayOrAfter` / `x-todayOrBefore`.
     #[cfg(feature = "openapi")]
     fn json_schema(&self, mut schema: Value) -> Value {
         if let Some(b) = &self.min {
@@ -246,6 +285,12 @@ impl<T: PartialOrd> Bounds<T> {
         }
         if self.future.is_some() {
             schema["x-future"] = Value::Bool(true);
+        }
+        if self.today_or_after.is_some() {
+            schema["x-todayOrAfter"] = Value::Bool(true);
+        }
+        if self.today_or_before.is_some() {
+            schema["x-todayOrBefore"] = Value::Bool(true);
         }
         schema
     }
@@ -331,6 +376,34 @@ impl<B: DateBackend> ZDate<B> {
         self.bounds.future = Some(Some(msg.into()));
         self
     }
+
+    /// Date must be today or later (UTC): `too_small` (origin `date`) with
+    /// today as the minimum; JSON Schema `x-todayOrAfter`. Laravel's
+    /// `after_or_equal:today` (`after:today` is [`future`](Self::future)).
+    pub fn today_or_after(mut self) -> Self {
+        self.bounds.today_or_after = Some(None);
+        self
+    }
+
+    /// [`today_or_after`](Self::today_or_after) with a custom message.
+    pub fn today_or_after_msg(mut self, msg: impl Into<String>) -> Self {
+        self.bounds.today_or_after = Some(Some(msg.into()));
+        self
+    }
+
+    /// Date must be today or earlier (UTC): `too_big` (origin `date`) with
+    /// today as the maximum; JSON Schema `x-todayOrBefore`. Laravel's
+    /// `before_or_equal:today` (`before:today` is [`past`](Self::past)).
+    pub fn today_or_before(mut self) -> Self {
+        self.bounds.today_or_before = Some(None);
+        self
+    }
+
+    /// [`today_or_before`](Self::today_or_before) with a custom message.
+    pub fn today_or_before_msg(mut self, msg: impl Into<String>) -> Self {
+        self.bounds.today_or_before = Some(Some(msg.into()));
+        self
+    }
 }
 
 impl<B: DateBackend> Default for ZDate<B> {
@@ -358,7 +431,17 @@ impl<B: DateBackend> VldSchema for ZDate<B> {
                 value,
             )
         })?;
-        let errors = self.bounds.check(&date, B::today, DateKind::Date, value);
+        let mut errors = self.bounds.check(&date, B::today, DateKind::Date, value);
+        errors.issues.extend(self.bounds.check_today(
+            &date,
+            || {
+                let today = B::today();
+                let display = today.to_string();
+                (today, display)
+            },
+            SizeOrigin::Date,
+            value,
+        ));
         if errors.is_empty() {
             Ok(date)
         } else {
@@ -368,7 +451,8 @@ impl<B: DateBackend> VldSchema for ZDate<B> {
 }
 
 /// `{"type": "string", "format": "date"}`; `min`/`max` become
-/// `formatMinimum`/`formatMaximum`, `past()`/`future()` `x-past`/`x-future`.
+/// `formatMinimum`/`formatMaximum`, `past()`/`future()` `x-past`/`x-future`,
+/// `today_or_after()`/`today_or_before()` `x-todayOrAfter`/`x-todayOrBefore`.
 #[cfg(feature = "openapi")]
 impl<B: DateBackend> crate::openapi::JsonSchema for ZDate<B> {
     fn json_schema(&self) -> Value {

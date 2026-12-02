@@ -132,7 +132,11 @@ fn bodies_create_users_under_a_mount_point() {
         ContentType::JSON,
         r#"{"name":"Alice","email":"alice@example.com"}"#,
     ));
-    assert_eq!(r.ok(), r#"{"email":"alice@example.com","name":"Alice"}"#);
+    // compared as JSON: key order follows serde_json's `preserve_order`
+    assert_eq!(
+        serde_json::from_str::<Value>(r.ok()).unwrap(),
+        json!({"email": "alice@example.com", "name": "Alice"})
+    );
     let r = send(post(
         &c,
         "/api/v1/users",

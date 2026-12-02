@@ -51,6 +51,7 @@
 mod constraints;
 mod dict;
 mod regex_gen;
+mod rules;
 
 use crate::prelude::VldParse;
 use dict::*;
@@ -350,8 +351,8 @@ impl<R: Rng> FakeGen<R> {
 
         match ty {
             "string" => self.gen_string(obj, hint),
-            "integer" => self.gen_integer(obj, hint),
-            "number" => self.gen_number(obj, hint),
+            "integer" => self.gen_numeric(obj, hint, Self::gen_integer),
+            "number" => self.gen_numeric(obj, hint, Self::gen_number),
             "boolean" => self.gen_boolean(),
             "array" => self.gen_array(obj, hint),
             "object" => self.gen_object(obj, hint),
@@ -364,7 +365,56 @@ impl<R: Rng> FakeGen<R> {
     //  STRING
     // ═══════════════════════════════════════════════════════════════════════
 
+    /// A string for `obj`; `x-dateFormat` values come from the strftime
+    /// formatter, and a value matching the schema's `not` is regenerated.
     fn gen_string(&mut self, obj: &Map<String, Value>, hint: Option<&str>) -> Value {
+        let special = obj.contains_key("not") || obj.contains_key("x-dateFormat");
+        if !special {
+            return self.gen_string_plain(obj, hint);
+        }
+        let check = constraints::StrCheck::new(obj);
+        let date_format = obj
+            .get("x-dateFormat")
+            .and_then(Value::as_str)
+            .and_then(|f| crate::primitives::Strftime::parse(f).ok());
+        let mut last = Value::Null;
+        // ponytail: generate-and-test; an unsatisfiable `not` ends in the last try.
+        for _ in 0..40 {
+            let v = match &date_format {
+                Some(f) => Value::String(f.format(&self.gen_date_parts())),
+                None => self.gen_string_plain(obj, hint),
+            };
+            if v.as_str().is_some_and(|s| check.ok(s)) {
+                return v;
+            }
+            last = v;
+        }
+        last
+    }
+
+    /// Random calendar fields (1970-2037, any offset) for `x-dateFormat`.
+    fn gen_date_parts(&mut self) -> crate::primitives::DateParts {
+        let year = self.rng.gen_range(1970i64..=2037);
+        let month = self.rng.gen_range(1u32..=12);
+        let dim = match month {
+            2 if (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 => 29,
+            2 => 28,
+            4 | 6 | 9 | 11 => 30,
+            _ => 31,
+        };
+        crate::primitives::DateParts {
+            year,
+            month,
+            day: self.rng.gen_range(1u32..=dim),
+            hour: self.rng.gen_range(0u32..24),
+            minute: self.rng.gen_range(0u32..60),
+            second: self.rng.gen_range(0u32..60),
+            nanos: self.rng.gen_range(0u32..1_000_000_000),
+            offset: self.rng.gen_range(-12i32..=14) * 60,
+        }
+    }
+
+    fn gen_string_plain(&mut self, obj: &Map<String, Value>, hint: Option<&str>) -> Value {
         let (min, max) = len_bounds(obj);
 
         // 0) `pattern` (plus further patterns in `allOf`) — generate a match
@@ -956,10 +1006,24 @@ impl<R: Rng> FakeGen<R> {
         }
 
         // Free-length character-class formats: build exactly `n` chars.
+        let unicode: Option<&[char]> = match fmt {
+            "alpha-unicode" => Some(UNICODE_LETTERS),
+            "alphanumeric-unicode" => Some(UNICODE_ALNUM),
+            "alpha-dash-unicode" => Some(UNICODE_DASH),
+            _ => None,
+        };
+        if let Some(cs) = unicode {
+            let n = self.pick_len(min, max, 8, 24);
+            return (0..n)
+                .map(|_| cs[self.rng.gen_range(0..cs.len())])
+                .collect();
+        }
         let charset: Option<&[u8]> = match fmt {
             "hex" => Some(HEX),
             "alpha" => Some(ALPHA),
             "alphanumeric" => Some(TOKEN_ALPHA),
+            "alpha-dash" => Some(NANOID_ALPHA),
+            "digits" => Some(DIGITS),
             "lowercase" => Some(LOWER_ALPHA),
             "uppercase" => Some(UPPER_ALPHA),
             _ => None,
@@ -1072,8 +1136,10 @@ impl<R: Rng> FakeGen<R> {
         Some(match fmt {
             "email" => self.gen_email(),
             "uuid" | "uuid-v4" => self.gen_uuid(),
-            "uuid-v1" => self.gen_uuid_v(b'1'),
-            "uuid-v7" => self.gen_uuid_v(b'7'),
+            f if f.starts_with("uuid-v") => match f[6..].parse::<u8>() {
+                Ok(n @ 1..=9) => self.gen_uuid_v(b'0' + n),
+                _ => return None,
+            },
             "uri" | "url" | "url-strict" => self.gen_url(),
             "ipv4" => self.gen_ipv4(),
             "ipv6" => self.gen_ipv6(),
@@ -1231,8 +1297,8 @@ impl<R: Rng> FakeGen<R> {
     }
 
     /// Decimal string honouring vld's `x-minDecimal` / `x-maxDecimal` (and
-    /// the exclusive forms), `x-scale` / `x-maxScale` (fraction digits, as
-    /// written) and `x-maxPrecision` (total digits).
+    /// the exclusive forms), `x-scale` / `x-maxScale` / `x-minScale` (fraction
+    /// digits, as written) and `x-maxPrecision` (total digits).
     fn gen_decimal(&mut self, obj: &Map<String, Value>) -> String {
         let bound = |k: &str| {
             obj.get(k).and_then(|v| {
@@ -1244,7 +1310,9 @@ impl<R: Rng> FakeGen<R> {
         let digits = |k: &str| obj.get(k).and_then(Value::as_u64).map(|d| d.min(18) as i32);
         let exact = digits("x-scale");
         let precision = digits("x-maxPrecision");
-        let mut scale = exact.unwrap_or_else(|| digits("x-maxScale").map_or(2, |m| m.min(2)));
+        let min_scale = digits("x-minScale").unwrap_or(0);
+        let mut scale =
+            exact.unwrap_or_else(|| digits("x-maxScale").map_or(2, |m| m.min(2)).max(min_scale));
         if exact.is_none() {
             scale = scale.min(precision.unwrap_or(scale));
         }
@@ -1655,6 +1723,23 @@ impl<R: Rng> FakeGen<R> {
             }
         }
 
+        // `x-minDigits`: |n| >= 10^(d-1), on the positive side when it fits.
+        if let Some(d) = obj
+            .get("x-minDigits")
+            .and_then(Value::as_u64)
+            .filter(|d| *d > 1)
+        {
+            let m = u32::try_from(d - 1)
+                .ok()
+                .and_then(|e| 10i128.checked_pow(e))
+                .unwrap_or(i128::MAX);
+            if hi.is_none_or(|h| h >= m) {
+                lo = Some(lo.map_or(m, |l| l.max(m)));
+            } else if lo.is_none_or(|l| l <= -m) {
+                hi = Some(hi.map_or(-m, |h| h.min(-m)));
+            }
+        }
+
         // A realistic range for known field names, when the schema leaves
         // one side open and the two ranges overlap.
         let hinted = hint
@@ -1692,6 +1777,29 @@ impl<R: Rng> FakeGen<R> {
         }
 
         int_json(self.rng.gen_range(lo..=hi))
+    }
+
+    /// A number for `obj`; a value matching the schema's `not` (`not_one_of`)
+    /// is regenerated.
+    fn gen_numeric(
+        &mut self,
+        obj: &Map<String, Value>,
+        hint: Option<&str>,
+        generate: fn(&mut Self, &Map<String, Value>, Option<&str>) -> Value,
+    ) -> Value {
+        let Some(not) = obj.get("not") else {
+            return generate(self, obj, hint);
+        };
+        let mut last = Value::Null;
+        // ponytail: generate-and-test, like `gen_string`; an unsatisfiable `not` ends in the last try.
+        for _ in 0..40 {
+            let v = generate(self, obj, hint);
+            if !constraints::matches_value_only(not, &v) {
+                return v;
+            }
+            last = v;
+        }
+        last
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -1915,6 +2023,18 @@ impl<R: Rng> FakeGen<R> {
         };
         let distinct = unique || pair_keys;
 
+        // `contains_all`: further `contains` in `allOf` fragments, one item each.
+        let also: Vec<&Value> = obj
+            .get("allOf")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|f| f.get("contains"))
+            .collect();
+        // `doesnt_contain`: `not: {contains: <value-only schema>}`.
+        let excluded = obj.get("not").and_then(|n| n.get("contains"));
+        let banned = |v: &Value| excluded.is_some_and(|e| constraints::matches_value_only(e, v));
+
         let mut arr: Vec<Value> = Vec::new();
         if let (Some(need), Some(c)) = (need, contains) {
             for _ in 0..need {
@@ -1929,11 +2049,21 @@ impl<R: Rng> FakeGen<R> {
                 arr.truncate(1);
             }
         }
+        for c in &also {
+            let v = match c.get("const") {
+                Some(k) => k.clone(),
+                None => self.value(c),
+            };
+            if !arr.iter().any(|a| constraints::json_eq(a, &v)) {
+                arr.push(v);
+            }
+        }
+        count = count.max(arr.len());
         let mut attempts = 0;
         while arr.len() < count && attempts < count * 20 + 20 {
             attempts += 1;
             let v = self.value(&items_schema);
-            if contains_const.is_some_and(|k| constraints::json_eq(k, &v)) {
+            if contains_const.is_some_and(|k| constraints::json_eq(k, &v)) || banned(&v) {
                 continue;
             }
             if distinct
@@ -1952,12 +2082,12 @@ impl<R: Rng> FakeGen<R> {
         while !unique && arr.len() < min_items && attempts < min_items * 20 + 20 {
             attempts += 1;
             let v = self.value(&items_schema);
-            if !contains_const.is_some_and(|k| constraints::json_eq(k, &v)) {
+            if !contains_const.is_some_and(|k| constraints::json_eq(k, &v)) && !banned(&v) {
                 arr.push(v);
             }
         }
         // Spread the `contains` items.
-        if need.is_some() {
+        if need.is_some() || !also.is_empty() {
             for i in (1..arr.len()).rev() {
                 let j = self.rng.gen_range(0..=i);
                 arr.swap(i, j);
@@ -2025,6 +2155,16 @@ impl<R: Rng> FakeGen<R> {
             #[cfg(feature = "decimal")]
             self.fit_money(obj, props, &mut result);
         }
+        // A record's `required_keys`: required keys without a property take
+        // the `additionalProperties` schema.
+        if let Some(additional) = obj.get("additionalProperties").filter(|a| a.is_object()) {
+            for key in &required {
+                if !result.contains_key(key) {
+                    let v = self.value_with_hint(additional, Some(key));
+                    result.insert(key.clone(), v);
+                }
+            }
+        }
         // vld's `range()`: the end must not be before the start.
         if let Some([a, b]) = obj
             .get("x-rangeOrder")
@@ -2080,6 +2220,7 @@ impl<R: Rng> FakeGen<R> {
                 }
             }
         }
+        self.fit_rules(obj, &mut result);
 
         Value::Object(result)
     }
@@ -2513,6 +2654,20 @@ const HEX_89AB: &[u8] = b"89ab";
 const CROCKFORD: &[u8] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const NANOID_ALPHA: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-";
 const TOKEN_ALPHA: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+const DIGITS: &[u8] = b"0123456789";
+/// Letters of several scripts (all `char::is_alphabetic`, precomposed).
+const UNICODE_LETTERS: &[char] = &[
+    'a', 'z', 'Q', 'é', 'ß', 'ñ', 'ø', 'Ł', 'ж', 'Я', 'ї', 'α', 'Ω', 'א', 'ب', 'क', 'ก', '日',
+    '本', 'ア', 'ㄱ', '한',
+];
+/// [`UNICODE_LETTERS`] plus digits of several scripts.
+const UNICODE_ALNUM: &[char] = &[
+    'a', 'z', 'Q', 'é', 'ß', 'ж', 'Я', 'α', 'א', 'ب', 'क', '日', '한', '0', '7', '٣', '५', 'Ⅳ',
+];
+/// [`UNICODE_ALNUM`] plus `-` and `_`.
+const UNICODE_DASH: &[char] = &[
+    'a', 'z', 'Q', 'é', 'ж', 'Я', 'α', 'ب', 'क', '日', '한', '0', '7', '٣', '-', '_',
+];
 const PASSWORD_ALPHA: &[u8] =
     b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%&*";
 

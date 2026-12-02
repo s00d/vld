@@ -152,7 +152,7 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
     let name = &input.ident;
 
     let serde_struct = parse_serde_struct_attrs(&input.attrs)?;
-    let (lenient, dynamic) = parse_vld_struct_attrs(&input.attrs)?;
+    let (lenient, dynamic, rules) = parse_vld_struct_attrs(&input.attrs)?;
     let parameter_in_expr = match get_into_params_parameter_in(&input.attrs).as_deref() {
         Some("query") => quote! { Some("query") },
         Some("path") => quote! { Some("path") },
@@ -189,6 +189,7 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
         generic,
         lenient,
         serde_struct.deny_unknown,
+        rules,
         parameter_in_expr,
     )
 }
@@ -425,15 +426,45 @@ pub(crate) fn check_deny_unknown(infos: &[FieldInfo], deny_unknown: bool) -> syn
 
 /// `deny_unknown(...)` over `__vld_obj`: the fields' keys (deserialize or
 /// serialize names, by `__vld_ser`) plus `extra` (an internal tag).
-pub(crate) fn deny_tokens(infos: &[FieldInfo], extra: &[String]) -> TokenStream2 {
+/// `struct_rules`: the keys the struct rules (`__vld_rules`) mention are
+/// allowed too.
+pub(crate) fn deny_tokens(
+    infos: &[FieldInfo],
+    extra: &[String],
+    struct_rules: bool,
+) -> TokenStream2 {
     let known = infos.iter().filter(|f| f.schema.is_some() && !f.flatten);
     let de = known.clone().map(|f| &f.key).chain(extra);
     let ser = known.map(|f| &f.ser_key).chain(extra);
+    let allowed = if struct_rules {
+        quote! { &|__vld_k: &str| ::vld::__private::rules_mention(__vld_rules.as_deref(), __vld_k) }
+    } else {
+        quote! { &|_: &str| false }
+    };
     quote! {
         {
             let __vld_known: &[&str] = if __vld_ser { &[ #( #ser ),* ] } else { &[ #( #de ),* ] };
-            ::vld::__private::deny_unknown(__vld_obj, __vld_known, &mut __vld_errors);
+            ::vld::__private::deny_unknown(__vld_obj, __vld_known, #allowed, &mut __vld_errors);
         }
+    }
+}
+
+/// `let __vld_rules_src: Option<&ObjectRules>`: the struct's
+/// `#[vld(rules = ...)]`, from the process-wide cell (`__vld_struct_rules`)
+/// or rebuilt per call in generic code.
+fn rules_src_tokens(rules: Option<&syn::Expr>, generic: bool) -> TokenStream2 {
+    match rules {
+        None => quote! {
+            let __vld_rules_src: ::std::option::Option<&::vld::object::ObjectRules> =
+                ::std::option::Option::None;
+        },
+        Some(_) if !generic => quote! {
+            let __vld_rules_src = Self::__vld_struct_rules();
+        },
+        Some(e) => quote! {
+            let __vld_rules_val = ::vld::__private::object_rules(#e);
+            let __vld_rules_src = ::std::option::Option::Some(&__vld_rules_val);
+        },
     }
 }
 
@@ -476,13 +507,48 @@ fn expand_struct(
     generic: bool,
     lenient: bool,
     deny_unknown: bool,
+    rules: Option<syn::Expr>,
     parameter_in_expr: TokenStream2,
 ) -> syn::Result<TokenStream2> {
     check_deny_unknown(&infos, deny_unknown)?;
     let deny_check = if deny_unknown {
-        deny_tokens(&infos, &[])
+        deny_tokens(&infos, &[], true)
     } else {
         quote! {}
+    };
+    let rules_src = rules_src_tokens(rules.as_ref(), generic);
+    let rules_fn = match &rules {
+        Some(e) if !generic => quote! {
+            /// The struct's `#[vld(rules = ...)]`, built once per process.
+            #[doc(hidden)]
+            fn __vld_struct_rules() -> ::std::option::Option<&'static ::vld::object::ObjectRules> {
+                ::std::option::Option::Some(::vld::__vld_cached!(::vld::__private::object_rules(#e)))
+            }
+        },
+        _ => quote! {},
+    };
+    // Rule paths in `validate()`: deserialize to serialize name of the first
+    // segment; a key that is no field is dropped (unless a flattened field
+    // may hold it).
+    let named = infos.iter().filter(|f| f.schema.is_some() && !f.flatten);
+    let (ren_de, ren_ser): (Vec<_>, Vec<_>) = named.map(|f| (&f.key, &f.ser_key)).unzip();
+    let other_key = if infos.iter().any(|f| f.flatten) {
+        quote! { ::std::option::Option::Some(__vld_k.to_owned()) }
+    } else {
+        quote! { ::std::option::Option::None }
+    };
+    let rules_check = quote! {
+        #rules_src
+        let __vld_rules = ::vld::__private::rules_for(
+            __vld_rules_src,
+            __vld_ser,
+            &|__vld_k: &str| -> ::std::option::Option<::std::string::String> {
+                match __vld_k {
+                    #( #ren_de => ::std::option::Option::Some(#ren_ser.to_owned()), )*
+                    _ => #other_key,
+                }
+            },
+        );
     };
     let name = &input.ident;
     let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
@@ -552,6 +618,8 @@ fn expand_struct(
                 let mut __vld_results: ::std::vec::Vec<::vld::object::FieldResult> =
                     ::std::vec::Vec::new();
                 #( #result_pushes )*
+                #rules_src
+                ::vld::__private::rules_into_results(__vld_obj, __vld_rules_src, &mut __vld_results);
                 ::std::result::Result::Ok(__vld_results)
             }
 
@@ -574,6 +642,8 @@ fn expand_struct(
                 let mut __vld_results: ::std::vec::Vec<::vld::object::FieldResult> =
                     ::std::vec::Vec::new();
                 #( #lenient_lets )*
+                #rules_src
+                ::vld::__private::rules_into_results(__vld_obj, __vld_rules_src, &mut __vld_results);
                 ::std::result::Result::Ok(::vld::object::ParseResult::new(
                     Self { #( #field_idents, )* },
                     __vld_results,
@@ -586,6 +656,10 @@ fn expand_struct(
 
     let collect_calls = collect_field_tokens(&infos);
     let object_schema = object_schema_tokens(&infos);
+    let object_schema = quote! {{
+        #rules_src
+        ::vld::__private::with_rules(#object_schema, __vld_rules_src)
+    }};
     let object_schema = if deny_unknown {
         quote! { ::vld::__private::deny_additional(#object_schema) }
     } else {
@@ -677,7 +751,14 @@ fn expand_struct(
                 let mut __vld_errors = ::vld::error::VldError::new();
 
                 #( #parse_lets )*
+                #rules_check
                 #deny_check
+                ::vld::__private::check_rules(
+                    __vld_obj,
+                    __vld_rules.as_deref(),
+                    __vld_ser,
+                    &mut __vld_errors,
+                );
 
                 // A field may fail with an issue-less error: check the values too.
                 if !__vld_errors.is_empty() #( || #field_idents.is_none() )* {
@@ -690,6 +771,7 @@ fn expand_struct(
             }
 
             #lenient_tokens
+            #rules_fn
         }
 
         impl #impl_generics ::vld::schema::VldParse for #name #ty_generics #where_clause {
@@ -698,11 +780,19 @@ fn expand_struct(
             ) -> ::std::result::Result<Self, ::vld::error::VldError> {
                 Self::parse_value(value)
             }
+
+            fn vld_parse_instance(
+                value: &::vld::serde_json::Value,
+            ) -> ::std::result::Result<Self, ::vld::error::VldError> {
+                Self::__vld_parse(value, true)
+            }
         }
 
         impl #impl_generics #name #ty_generics #where_clause {
             /// Validate an existing value that can be serialized to JSON
-            /// (checked under the fields' serialize names).
+            /// (checked under the fields' serialize names; `null` counts as
+            /// absent for the struct rules, and a rule naming a key that is
+            /// not a field is skipped).
             pub fn validate<__VldT: ::vld::serde::Serialize>(
                 instance: &__VldT,
             ) -> ::std::result::Result<(), ::vld::error::VldError> {
@@ -784,9 +874,12 @@ fn expand_struct(
 // Attribute parsing
 // ---------------------------------------------------------------------------
 
-/// Container-level `#[vld(lenient, dynamic)]`: `(lenient, dynamic)`.
-pub(crate) fn parse_vld_struct_attrs(attrs: &[syn::Attribute]) -> syn::Result<(bool, bool)> {
-    let (mut lenient, mut dynamic) = (false, false);
+/// Container-level `#[vld(lenient, dynamic, rules = <expr>)]`:
+/// `(lenient, dynamic, rules)`.
+pub(crate) fn parse_vld_struct_attrs(
+    attrs: &[syn::Attribute],
+) -> syn::Result<(bool, bool, Option<syn::Expr>)> {
+    let (mut lenient, mut dynamic, mut rules) = (false, false, None);
     for attr in attrs.iter().filter(|a| a.path().is_ident("vld")) {
         attr.parse_nested_meta(|meta| {
             if meta.path.is_ident("lenient") {
@@ -795,12 +888,16 @@ pub(crate) fn parse_vld_struct_attrs(attrs: &[syn::Attribute]) -> syn::Result<(b
             } else if meta.path.is_ident("dynamic") {
                 dynamic = true;
                 Ok(())
+            } else if meta.path.is_ident("rules") {
+                rules = Some(meta.value()?.parse::<syn::Expr>()?);
+                Ok(())
             } else {
-                Err(meta.error("unknown vld attribute; expected `lenient` or `dynamic`"))
+                Err(meta
+                    .error("unknown vld attribute; expected `lenient`, `dynamic` or `rules = ...`"))
             }
         })?;
     }
-    Ok((lenient, dynamic))
+    Ok((lenient, dynamic, rules))
 }
 
 /// `(deserialize, serialize)` values.

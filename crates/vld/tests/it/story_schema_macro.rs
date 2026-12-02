@@ -714,3 +714,189 @@ mod components {
         assert_eq!(collected(&checked), ["Leaf"]);
     }
 }
+
+static SIGN_UP_RULE_BUILDS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn sign_up_rules() -> vld::object::ObjectRules {
+    SIGN_UP_RULE_BUILDS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    vld::object_rules()
+        .required_if("vatId", "country", ["DE", "FR"])
+        .missing("admin")
+        .required_with("password_confirmation", ["password"])
+        .confirmed("password")
+}
+
+vld::schema_validated! {
+    #[derive(Debug, Default, serde::Serialize)]
+    #[vld(rules = sign_up_rules())]
+    struct SignUp {
+        country: String => vld::string(),
+        #[serde(rename(serialize = "vat_number", deserialize = "vatId"))]
+        vat_id: Option<String> => vld::string().optional(),
+        admin: Option<bool> => vld::boolean().optional(),
+        password: String => vld::string().min(8),
+    }
+}
+
+/// Given a `SignUp` declared with `schema_validated!` and
+/// `#[vld(rules = …)]` (`required_if` on a renamed key, `missing`,
+/// `required_with` on a key the struct does not have, `confirmed`)
+/// When bodies are parsed, checked field by field, parsed leniently,
+/// instances validated and the JSON Schema emitted
+/// Then rule issues follow the field issues at the target's path; the
+/// confirmation key is accepted; `validate()` reads the serialize name of the
+/// renamed key, counts `None` (`null`) as absent and skips the rules on the
+/// confirmation key, which an instance never has; `validate_fields` /
+/// `parse_lenient` put rule issues into the target's result (a new one for a
+/// key the struct does not have); the schema carries `x-rules` and a `{}`
+/// property for the confirmation key; the rules are built once per process.
+#[test]
+fn struct_rules_in_schema_macro() {
+    let ok = json!({"country": "DE", "vatId": "DE1", "password": "secret123",
+        "password_confirmation": "secret123"});
+    assert!(SignUp::parse_value(&ok).is_ok());
+
+    let bad = json!({"country": "FR", "admin": null, "password": "short",
+        "password_confirmation": "other"});
+    let err = SignUp::parse_value(&bad).unwrap_err();
+    assert_eq!(
+        issues(&err),
+        iss(&[
+            (".password", "too_small"),
+            (".vatId", "required"),
+            (".admin", "must_be_missing"),
+            (".password", "field_compare"),
+        ])
+    );
+
+    // validate(): `None` serializes as `null`, which counts as absent; the
+    // renamed key is read under its serialize name. Rules naming
+    // `password_confirmation` (not a field) are skipped: `missing("admin")`
+    // passes with `admin: None`, `confirmed` and `required_with` do not run.
+    let mut s = SignUp {
+        country: "DE".into(),
+        vat_id: None,
+        admin: None,
+        password: "secret123".into(),
+    };
+    let err = SignUp::validate(&s).unwrap_err();
+    assert_eq!(issues(&err), iss(&[(".vat_number", "required")]));
+    s.vat_id = Some("DE1".into());
+    assert!(SignUp::validate(&s).is_ok());
+    assert!(SignUp::is_valid(&s));
+    s.admin = Some(false);
+    assert_eq!(
+        issues(&SignUp::validate(&s).unwrap_err()),
+        iss(&[(".admin", "must_be_missing")])
+    );
+
+    fn failed(fields: &[vld::object::FieldResult]) -> Vec<(&str, Vec<&str>)> {
+        fields
+            .iter()
+            .filter_map(|f| {
+                let e = f.result.as_ref().err()?;
+                Some((
+                    f.name.as_str(),
+                    e.issues.iter().map(|i| i.code.key()).collect(),
+                ))
+            })
+            .collect()
+    }
+    let fields = SignUp::validate_fields(&json!({"country": "DE", "password": "secret123",
+        "password_confirmation": "x"}))
+    .unwrap();
+    assert_eq!(
+        failed(&fields),
+        [
+            ("vatId", vec!["required"]),
+            ("password", vec!["field_compare"])
+        ]
+    );
+
+    let lenient = SignUp::parse_lenient(&json!({"country": "DE", "admin": true,
+        "password": "secret123", "password_confirmation": "secret123"}))
+    .unwrap();
+    let names: Vec<&str> = lenient
+        .error_fields()
+        .iter()
+        .map(|f| f.name.as_str())
+        .collect();
+    assert_eq!(names, ["vatId", "admin"]);
+    // The struct keeps the parsed value of a field that only failed a rule.
+    assert_eq!(lenient.value.admin, Some(true));
+
+    // A rule on a key the struct does not have gets its own result.
+    let fields =
+        SignUp::validate_fields(&json!({"country": "US", "password": "secret123"})).unwrap();
+    assert_eq!(
+        failed(&fields),
+        [
+            ("password", vec!["field_compare"]),
+            ("password_confirmation", vec!["required"]),
+        ]
+    );
+
+    #[cfg(feature = "openapi")]
+    {
+        let schema = SignUp::json_schema();
+        assert_eq!(schema["properties"]["password_confirmation"], json!({}));
+        assert_eq!(schema["x-rules"].as_array().unwrap().len(), 4);
+        assert_eq!(schema["x-rules"][0]["field"], "vatId");
+    }
+
+    assert_eq!(
+        SIGN_UP_RULE_BUILDS.load(std::sync::atomic::Ordering::SeqCst),
+        1
+    );
+}
+
+vld::schema! {
+    #[derive(Debug, Default)]
+    #[vld(rules = vld::object_rules().confirmed("password").same("shipping.country", "country"))]
+    struct Checkout {
+        country: String => vld::string(),
+        password: String => vld::string().min(8),
+        shipping: serde_json::Value => vld::any(),
+    }
+}
+
+vld::impl_validate_fields!(Checkout {
+    country: String => vld::string(),
+    password: String => vld::string().min(8),
+    shipping: serde_json::Value => vld::any(),
+});
+
+/// Given a `schema!` struct with `#[vld(rules = …)]` and
+/// `impl_validate_fields!` on it,
+/// When a body is checked field by field and parsed leniently,
+/// Then the rules run there too, and each rule issue's path is relative to
+/// its field result like the field's own issues (`""` for `password`,
+/// `.country` for `shipping.country`).
+#[test]
+fn impl_validate_fields_runs_struct_rules_with_relative_paths() {
+    let body = json!({"country": "DE", "password": "short", "password_confirmation": "x",
+        "shipping": {"country": "FR"}});
+    let paths = |fields: &[vld::object::FieldResult]| -> Vec<(String, String, String)> {
+        fields
+            .iter()
+            .filter_map(|f| Some((f.name.clone(), f.result.as_ref().err()?)))
+            .flat_map(|(n, e)| {
+                e.issues
+                    .iter()
+                    .map(move |i| (n.clone(), i.path_string(), i.code.key().to_owned()))
+            })
+            .collect()
+    };
+    let want: Vec<(String, String, String)> = [
+        ("password", "", "too_small"),
+        ("password", "", "field_compare"),
+        ("shipping", ".country", "field_compare"),
+    ]
+    .map(|(a, b, c)| (a.to_owned(), b.to_owned(), c.to_owned()))
+    .into();
+    assert_eq!(paths(&Checkout::validate_fields(&body).unwrap()), want);
+    assert_eq!(
+        paths(Checkout::parse_lenient(&body).unwrap().fields()),
+        want
+    );
+}

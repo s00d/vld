@@ -10,9 +10,12 @@ use crate::schema::VldSchema;
 /// included — keeps its `path`, `code` and `message`, but its `received`
 /// becomes [`REDACTED`] (`"[redacted]"`), so neither `Display`, `Debug`,
 /// a serialized [`VldError`] nor an HTTP error body echoes the value.
-/// Built-in messages never quote the input; a custom message that does (a
+/// Issue parameters that would reveal it are dropped: `excluded_value`
+/// (`not_one_of`, `doesnt_contain`) loses its `options` and reads "Value is
+/// not allowed", a `*_if` rule loses its `values` and uses its generic
+/// message ("Field is required"). A custom message that quotes the input (a
 /// refinement or transform error formatting the value) has each input
-/// string of 4+ characters in it replaced by the marker too.
+/// string of 4+ characters in it replaced by the marker.
 ///
 /// Redact the outermost schema whose issues may carry the value: a check of
 /// an enclosing schema (`array(..).unique()`, a union with no matching
@@ -67,7 +70,11 @@ fn redact(mut err: VldError, input: Option<&Value>) -> VldError {
         if issue.received.is_some() {
             issue.received = Some(Value::String(REDACTED.to_string()));
         }
-        if !issue.has_custom_message() {
+        let custom = issue.has_custom_message();
+        issue.code.hide_input();
+        if !custom {
+            let (prefix, _) = crate::error::i18n::split_union_prefix(&issue.message);
+            issue.message = format!("{prefix}{}", issue.code.default_message());
             continue;
         }
         for s in &secrets {

@@ -96,7 +96,7 @@ mysql backends link libpq / libmysqlclient.
 ## Rust versions
 
 Every crate declares `rust-version = "1.90"`; features whose dependencies need a newer
-compiler (salvo, rama, ntex, rig, sqlx, sea-orm) are listed in MSRV.md. CI builds
+compiler (salvo, rama, ntex, rig, laravel, sqlx, sea-orm) are listed in MSRV.md. CI builds
 with the pinned Rust 1.100.
 
 ## Tests

@@ -406,9 +406,57 @@ fn helper_documents_and_exotic_fields() {
 /// twice.
 #[test]
 fn exact_schemas_of_types() {
+    // Laravel-style string rules: one `not` (an `anyOf` when several),
+    // `x-dateFormat` + shape, `uuid-vN`, the new formats in `allOf`.
+    assert_eq!(
+        vld::string().not_one_of(["a"]).json_schema(),
+        json!({"type": "string", "not": {"enum": ["a"]}})
+    );
+    assert_eq!(
+        vld::string()
+            .not_starts_with("a.")
+            .not_ends_with("$")
+            .not_one_of(["x", "y"])
+            .json_schema(),
+        json!({"type": "string", "not": {"anyOf": [
+            {"pattern": "^a\\."}, {"pattern": "\\$$"}, {"enum": ["x", "y"]}
+        ]}})
+    );
+    assert_eq!(
+        vld::string().date_format("%d.%m %H").json_schema(),
+        json!({"type": "string", "x-dateFormat": "%d.%m %H",
+               "pattern": "^(0[1-9]|[12]\\d|3[01])\\.(0[1-9]|1[0-2]) ([01]\\d|2[0-3])$"})
+    );
+    assert_eq!(
+        vld::string().uuid_version(6).alpha_dash().json_schema(),
+        json!({"type": "string", "format": "uuid-v6", "allOf": [{"format": "alpha-dash"}]})
+    );
+    assert_eq!(
+        vld::string().require_letter().json_schema(),
+        json!({"type": "string", "format": "password", "x-password": {"letter": true}})
+    );
+    assert_eq!(
+        vld::string().digits(4).json_schema(),
+        json!({"type": "string", "format": "digits", "minLength": 4, "maxLength": 4})
+    );
     assert_eq!(
         vld::u8().json_schema(),
         json!({"type": "integer", "format": "uint8", "minimum": 0, "maximum": 255})
+    );
+    // Laravel-style number rules: `not` enum, `max_digits` as bounds, `x-minDigits`.
+    assert_eq!(
+        vld::u16()
+            .not_one_of(&[22, 25])
+            .max_digits(3)
+            .min_digits(2)
+            .json_schema(),
+        json!({"type": "integer", "format": "uint16", "minimum": 0, "maximum": 999,
+               "not": {"enum": [22, 25]}, "x-minDigits": 2})
+    );
+    #[cfg(feature = "decimal")]
+    assert_eq!(
+        vld::decimal().min_scale(2).max_scale(4).json_schema(),
+        json!({"type": ["string", "number"], "format": "decimal", "x-minScale": 2, "x-maxScale": 4})
     );
     assert_eq!(
         vld::i16().min(-10).json_schema(),
@@ -772,6 +820,42 @@ const KNOWN_DIVERGENCES: &[(&str, &str, bool, &str)] = &[
         false,
         "set size bounds count unique items: emitted as x-maxUniqueItems (not enforced)",
     ),
+    (
+        "uuid_version",
+        r#""0190c4b0-8b8a-4c3e-9f1a-0123456789ab""#,
+        false,
+        "custom format `uuid-v8`: jsonschema ignores unknown formats",
+    ),
+    (
+        "date_format",
+        r#""2023-02-29""#,
+        false,
+        "the `pattern` is the shape only; the calendar is `x-dateFormat` (not enforced)",
+    ),
+    (
+        "alpha_unicode",
+        r#""a1""#,
+        false,
+        "custom format `alpha-unicode`: jsonschema ignores unknown formats",
+    ),
+    (
+        "min_digits",
+        "-5",
+        false,
+        "`x-minDigits` is a vld extension (not enforced)",
+    ),
+    (
+        "object_rules",
+        r#"{"country":"DE"}"#,
+        false,
+        "cross-field rules are `x-rules`, a vld extension (not enforced)",
+    ),
+    (
+        "object_rules",
+        r#"{"country":"US","password":"a","password_confirmation":"b"}"#,
+        false,
+        "cross-field rules are `x-rules`, a vld extension (not enforced)",
+    ),
 ];
 
 fn cases() -> Vec<Case> {
@@ -999,6 +1083,131 @@ fn cases() -> Vec<Case> {
             "bytes_base64",
             vld::bytes().base64().len(3),
             vec![json!("AQID"), json!("AQ==")],
+        ),
+        case(
+            "string_negations",
+            vld::string()
+                .not_one_of(["root", "a.b"])
+                .not_starts_with("_")
+                .not_ends_with(".")
+                .min(1),
+            vec![
+                json!("alice"),
+                json!("root"),
+                json!("Root"),
+                json!("a.b"),
+                json!("axb"),
+                json!("_x"),
+                json!("x_"),
+                json!("x."),
+                json!(""),
+            ],
+        ),
+        case(
+            "not_one_of",
+            vld::string().not_one_of(["x"]),
+            vec![json!("x"), json!("y"), json!(1)],
+        ),
+        case(
+            "uuid_version",
+            vld::string().uuid_version(8),
+            vec![
+                json!("0190c4b0-8b8a-8c3e-9f1a-0123456789ab"),
+                json!("0190c4b0-8b8a-4c3e-9f1a-0123456789ab"),
+            ],
+        ),
+        case(
+            "date_format",
+            vld::string().date_format("%Y-%m-%d"),
+            vec![
+                json!("2024-02-29"),
+                json!("2023-02-29"),
+                json!("2024-2-29"),
+                json!("2024-13-01"),
+            ],
+        ),
+        case(
+            "alpha_unicode",
+            vld::string().alpha_unicode(),
+            vec![json!("été"), json!("a1")],
+        ),
+        case(
+            "digits",
+            vld::string().digits(3),
+            vec![json!("123"), json!("12")],
+        ),
+        case(
+            "number_not_one_of",
+            vld::number().not_one_of(&[1.0, 2.5]),
+            vec![json!(1), json!(1.0), json!(2.5), json!(3)],
+        ),
+        case(
+            "max_digits",
+            vld::i32().max_digits(2),
+            vec![json!(99), json!(-99), json!(100), json!(-100), json!(0)],
+        ),
+        case(
+            "min_digits",
+            vld::i32().min_digits(2),
+            vec![json!(10), json!(-10), json!(-5)],
+        ),
+        case(
+            "array_contains_all",
+            vld::array(vld::number())
+                .contains_all([1, 2])
+                .doesnt_contain([0]),
+            vec![
+                json!([1, 2]),
+                json!([2.0, 1.0, 3]),
+                json!([1]),
+                json!([]),
+                json!([1, 2, 0]),
+                json!([0.0, 1, 2]),
+            ],
+        ),
+        case(
+            "object_rules",
+            vld::object()
+                .field("country", vld::string())
+                .field_optional("vat_id", vld::string())
+                .strict()
+                .rules(
+                    vld::object_rules()
+                        .required_if("vat_id", "country", ["DE"])
+                        .confirmed("password"),
+                ),
+            vec![
+                json!({"country": "DE", "vat_id": "X"}),
+                json!({"country": "DE"}),
+                json!({"country": "US", "password": "a", "password_confirmation": "a"}),
+                json!({"country": "US", "password": "a", "password_confirmation": "b"}),
+                json!({"country": "US", "other": 1}),
+            ],
+        ),
+        case(
+            "accepted",
+            vld::accepted(),
+            vec![
+                json!("on"),
+                json!(1),
+                json!(true),
+                json!("ON"),
+                json!(2),
+                json!(null),
+            ],
+        ),
+        case(
+            "record_keys",
+            vld::record(vld::boolean())
+                .required_keys(["a"])
+                .allowed_keys(["a", "b"]),
+            vec![
+                json!({"a": true}),
+                json!({"a": true, "b": false}),
+                json!({"b": false}),
+                json!({"a": true, "c": true}),
+                json!({}),
+            ],
         ),
     ]
 }

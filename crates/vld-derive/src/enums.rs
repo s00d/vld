@@ -58,12 +58,15 @@ pub(crate) fn expand_enum(input: &DeriveInput, data: &DataEnum) -> syn::Result<T
     let name = &input.ident;
     let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
     let serde = parse_serde_enum_attrs(&input.attrs)?;
-    let (lenient, dynamic) = parse_vld_struct_attrs(&input.attrs)?;
+    let (lenient, dynamic, rules) = parse_vld_struct_attrs(&input.attrs)?;
     if lenient {
         return Err(syn::Error::new(
             name.span(),
             "vld: `lenient` is struct-only",
         ));
+    }
+    if let Some(rules) = rules {
+        return Err(syn::Error::new(rules.span(), "vld: `rules` is struct-only"));
     }
     let generic = dynamic || !input.generics.params.is_empty();
     if serde.content.is_some() && serde.tag.is_none() {
@@ -356,7 +359,7 @@ fn content_parse(v: &Variant, generic: bool, deny: Option<&[String]>) -> TokenSt
         Shape::Struct(infos) => {
             let lets = field_parse_lets(infos, generic);
             let fields: Vec<_> = infos.iter().map(|f| &f.ident).collect();
-            let deny = deny.map(|extra| deny_tokens(infos, extra));
+            let deny = deny.map(|extra| deny_tokens(infos, extra, false));
             quote! {
                 (|| {
                     let __vld_obj = ::vld::__private::expect_object(__vld_content)?;
@@ -455,7 +458,7 @@ fn parse_body(serde: &SerdeEnum, variants: &[Variant], generic: bool) -> TokenSt
                         let ident = &v.ident;
                         quote! {{
                             let mut __vld_errors = ::vld::error::VldError::new();
-                            ::vld::__private::deny_unknown(__vld_obj, &[#tag], &mut __vld_errors);
+                            ::vld::__private::deny_unknown(__vld_obj, &[#tag], &|_: &str| false, &mut __vld_errors);
                             if __vld_errors.is_empty() {
                                 ::std::result::Result::Ok(Self::#ident)
                             } else {
@@ -482,7 +485,7 @@ fn parse_body(serde: &SerdeEnum, variants: &[Variant], generic: bool) -> TokenSt
             let outer_deny = serde.deny_unknown.then(|| {
                 quote! {
                     let mut __vld_errors = ::vld::error::VldError::new();
-                    ::vld::__private::deny_unknown(__vld_obj, &[#tag, #content], &mut __vld_errors);
+                    ::vld::__private::deny_unknown(__vld_obj, &[#tag, #content], &|_: &str| false, &mut __vld_errors);
                     if !__vld_errors.is_empty() {
                         return ::std::result::Result::Err(__vld_errors);
                     }
@@ -725,7 +728,12 @@ mod tests {
             "{e}"
         );
         let e = derive_error(r#"#[vld(cached)] struct S { a: i64 }"#);
-        assert!(e.contains("expected `lenient` or `dynamic`"), "{e}");
+        assert_eq!(
+            e,
+            "unknown vld attribute; expected `lenient`, `dynamic` or `rules = ...`"
+        );
+        let e = derive_error(r#"#[vld(rules = vld::object_rules())] enum E { A }"#);
+        assert_eq!(e, "vld: `rules` is struct-only");
         let e = derive_error(r#"union U { a: u8 }"#);
         assert!(e.contains("structs and enums"), "{e}");
     }

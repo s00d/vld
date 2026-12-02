@@ -25,6 +25,7 @@
 //! | `tungstenite` | `tungstenite` | tungstenite 0.30 WebSocket messages (also tokio-/async-tungstenite) |
 //! | `axum::ws` | `axum-ws` | axum WebSocket messages |
 //! | `lambda` | `lambda` | AWS Lambda: `lambda_http` 1 requests and raw `lambda_runtime` events |
+//! | `laravel` | `laravel` | Laravel for Rust 0.1 (laravel-rust): body / query extractors, vld rules, `InvalidInput` bridge |
 //! | `rmcp` | `rmcp` | MCP tools (rmcp 3): vld-validated arguments, `isError` results with model feedback |
 //! | `rig` | `rig` | rig 0.47 tools: vld-validated arguments, schema per LLM provider |
 //!
@@ -77,6 +78,8 @@ pub mod async_graphql;
 pub mod axum;
 #[cfg(feature = "lambda")]
 pub mod lambda;
+#[cfg(feature = "laravel")]
+pub mod laravel;
 #[cfg(feature = "ntex")]
 pub mod ntex;
 #[cfg(feature = "poem")]

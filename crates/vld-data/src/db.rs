@@ -59,7 +59,9 @@ macro_rules! __vld_db_error {
             }
         }
 
-        /// Serialize `value` to JSON and validate it against `S`.
+        /// Serialize `value` to JSON and validate it against `S` as a
+        /// serialized instance (`vld_parse_instance`: `null` is absent for
+        /// the struct rules, rules on keys that are not fields are skipped).
         #[allow(dead_code)]
         fn __vld_validate<S, T>(value: &T) -> Result<S, $Err>
         where
@@ -68,7 +70,7 @@ macro_rules! __vld_db_error {
         {
             let json = ::serde_json::to_value(value)
                 .map_err(|e| $Err::Serialization(e.to_string()))?;
-            S::vld_parse_value(&json).map_err($Err::Validation)
+            S::vld_parse_instance(&json).map_err($Err::Validation)
         }
     };
 }

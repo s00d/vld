@@ -73,6 +73,10 @@ pub(super) enum Kind {
     NonPositive,
     MultipleOf(Num),
     Safe,
+    /// At least `d` decimal digits in `|n|` (integers only).
+    MinDigits(u32),
+    /// At most `d` decimal digits in `|n|`: the bounds `±(10^d - 1)`.
+    MaxDigits(u32),
 }
 
 #[derive(Clone)]
@@ -86,8 +90,8 @@ impl Kind {
     /// Stable key identifying the check category.
     pub(super) fn key(self) -> &'static str {
         match self {
-            Kind::Min(_) | Kind::Gt(_) => "too_small",
-            Kind::Max(_) | Kind::Lt(_) => "too_big",
+            Kind::Min(_) | Kind::Gt(_) | Kind::MinDigits(_) => "too_small",
+            Kind::Max(_) | Kind::Lt(_) | Kind::MaxDigits(_) => "too_big",
             Kind::Positive => "not_positive",
             Kind::Negative => "not_negative",
             Kind::NonNegative => "not_non_negative",
@@ -105,6 +109,7 @@ impl Kind {
             Kind::Positive => Some((Num::I(0), true)),
             Kind::NonNegative => Some((Num::I(0), false)),
             Kind::Safe => Some((Num::I(-MAX_SAFE), false)),
+            Kind::MaxDigits(d) => max_with_digits(d).map(|m| (Num::I(-m), false)),
             _ => None,
         }
     }
@@ -117,6 +122,7 @@ impl Kind {
             Kind::Negative => Some((Num::I(0), true)),
             Kind::NonPositive => Some((Num::I(0), false)),
             Kind::Safe => Some((Num::I(MAX_SAFE), false)),
+            Kind::MaxDigits(d) => max_with_digits(d).map(|m| (Num::I(m), false)),
             _ => None,
         }
     }
@@ -131,6 +137,16 @@ impl Kind {
                     Some(IssueCode::NotMultipleOf { divisor: v.json() })
                 }
             }
+            Kind::MinDigits(d) => (digit_count(n) < d).then(|| IssueCode::TooSmall {
+                origin: SizeOrigin::Digits,
+                minimum: d.into(),
+                inclusive: true,
+            }),
+            Kind::MaxDigits(d) => (digit_count(n) > d).then(|| IssueCode::TooBig {
+                origin: SizeOrigin::Digits,
+                maximum: d.into(),
+                inclusive: true,
+            }),
             Kind::Safe => {
                 let ok = match n {
                     Num::I(i) => (-MAX_SAFE..=MAX_SAFE).contains(&i),
@@ -173,6 +189,20 @@ impl Kind {
             }
         }
     }
+}
+
+/// Decimal digits of `|n|` (`0` has one); a float counts its integer part.
+fn digit_count(n: Num) -> u32 {
+    match n {
+        Num::I(i) => i.unsigned_abs().checked_ilog10().map_or(1, |l| l + 1),
+        Num::F(f) if f.is_finite() => format!("{:.0}", f.abs().trunc()).len() as u32,
+        Num::F(_) => u32::MAX,
+    }
+}
+
+/// `10^d - 1`, the largest value with `d` digits; `None` past `i128`.
+fn max_with_digits(d: u32) -> Option<i128> {
+    10i128.checked_pow(d).map(|p| p - 1)
 }
 
 /// `n` is a multiple of `v`. A zero divisor never matches; floats use a

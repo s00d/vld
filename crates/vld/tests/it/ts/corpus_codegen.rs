@@ -663,6 +663,45 @@ fn rows() -> Vec<(Value, Vec<(Target, Want)>)> {
                 Eq("z.guid().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4/)"),
             )],
         ),
+        // Value negations: one negated refinement over the `not` content.
+        (
+            vld::string()
+                .not_one_of(["a"])
+                .not_starts_with("_")
+                .json_schema(),
+            vec![
+                (
+                    Zod,
+                    Eq(
+                        r#"z.string().refine((x) => !((["a"].some((c) => JSON.stringify(c) === JSON.stringify(x)) || typeof x === "string" && new RegExp("^_", "").test(x))), "Must not match {\"anyOf\":[{\"enum\":[\"a\"]},{\"pattern\":\"^_\"}]}")"#,
+                    ),
+                ),
+                (Valibot, Starts("v.pipe(v.string(), v.check((x) => !(")),
+                (Zod4, Has("{ error: ")),
+            ],
+        ),
+        (
+            vld::string().date_format("%Y").json_schema(),
+            vec![(
+                Zod,
+                Eq(
+                    r#"z.string() /* date format %Y: shape only, calendar not checked */.regex(new RegExp("^\\d{4}$"))"#,
+                ),
+            )],
+        ),
+        (
+            vld::string().uuid_version(8).json_schema(),
+            vec![
+                (
+                    Zod4,
+                    Eq("z.guid().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-8/)"),
+                ),
+                (
+                    Zod,
+                    Eq("z.string().uuid().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-8/)"),
+                ),
+            ],
+        ),
         // `z.iso.datetime()` would reject vld's `t` / `z` and take `HH:MM`.
         (
             vld::string().iso_datetime().json_schema(),
@@ -742,6 +781,109 @@ fn rows() -> Vec<(Value, Vec<(Target, Want)>)> {
                     Has(r#"(s) => Date.parse(s) <= Date.parse("2020-01-01T00:00:00Z")"#),
                 ),
                 (Zod, Has("Date.parse(s) > Date.now()")),
+            ],
+        ),
+        (
+            json!({"type": "string", "format": "date", "x-todayOrAfter": true, "x-todayOrBefore": true}),
+            vec![
+                (
+                    Zod,
+                    Has(
+                        r#".refine((s) => s >= new Date().toISOString().slice(0, 10), "Must be today or later")"#,
+                    ),
+                ),
+                (
+                    Valibot,
+                    Has("(s) => s <= new Date().toISOString().slice(0, 10)"),
+                ),
+            ],
+        ),
+        // Laravel-style collection rules.
+        (
+            vld::array(vld::string())
+                .contains_all(["a", "b"])
+                .doesnt_contain(["x"])
+                .json_schema(),
+            vec![
+                (Zod, Has(r#"a.filter((x) => x === "a").length >= 1"#)),
+                (Zod, Has(r#"a.filter((x) => x === "b").length >= 1"#)),
+                (Zod, Has(r#"Array.isArray(x) && x.some((x) => ["x"].some("#)),
+            ],
+        ),
+        (
+            vld::record(vld::number())
+                .required_keys(["en"])
+                .allowed_keys(["en", "de"])
+                .json_schema(),
+            vec![
+                (
+                    Zod,
+                    Starts(r#"z.record(z.union([z.literal("en"), z.literal("de")]), z.number())"#),
+                ),
+                (Zod4, Starts("z.partialRecord(z.union([")),
+                (Zod, Has(r#"(o) => ["en"].every((k) => k in o)"#)),
+            ],
+        ),
+        // Laravel-style cross-field rules: a check at the target's path; mentioned keys are properties.
+        (
+            vld::object()
+                .field("password", vld::string())
+                .strict()
+                .rules(vld::object_rules().confirmed("password").required_if(
+                    "vat_id",
+                    "country",
+                    ["DE"],
+                ))
+                .json_schema(),
+            vec![
+                (Zod, Has("}).strict().refine((o) => {")),
+                (Zod, Has("password_confirmation: z.unknown().optional()")),
+                (
+                    Zod,
+                    Has(
+                        r#"return e(g("password")) || (q(g("password"), g("password_confirmation"))); }, { message: "`password_confirmation` does not match", path: ["password"] })"#,
+                    ),
+                ),
+                (
+                    Zod4,
+                    Has(r#"{ error: "Required when `country` is DE", path: ["vat_id"] })"#),
+                ),
+                (
+                    Zod,
+                    Has(r#"return !(g("country") === "DE") || !e(g("vat_id")); }"#),
+                ),
+                (Valibot, Has(r#"v.forward(v.check((o) => {"#)),
+                (
+                    Valibot,
+                    Ends(r#""Required when `country` is DE"), ["vat_id"]))"#),
+                ),
+            ],
+        ),
+        (
+            vld::accepted().json_schema(),
+            vec![(
+                Zod,
+                Eq(
+                    r#"z.union([z.literal(true), z.literal("true"), z.literal(1), z.literal("1"), z.literal("yes"), z.literal("on")])"#,
+                ),
+            )],
+        ),
+        // Laravel-style number rules: `max_digits` is the bounds, `min_digits` a check.
+        (
+            vld::i32()
+                .max_digits(3)
+                .min_digits(2)
+                .not_one_of(&[10])
+                .json_schema(),
+            vec![
+                (Zod, Has(".min(-999).max(999)")),
+                (
+                    Zod,
+                    Has(
+                        r#".refine((n) => Math.abs(Math.trunc(n)).toString().length >= 2, "Must have at least 2 digits")"#,
+                    ),
+                ),
+                (Zod, Has("[10].some(")),
             ],
         ),
         // vld's naive-allowed date-time: siblings apply to every branch
@@ -987,6 +1129,7 @@ fn every_format_has_its_check() {
         "uuid-v1",
         "uuid-v4",
         "uuid-v7",
+        "uuid-v8",
         "ipv4",
         "ipv6",
         "ip",
@@ -1003,6 +1146,11 @@ fn every_format_has_its_check() {
         "ascii",
         "alpha",
         "alphanumeric",
+        "alpha-unicode",
+        "alphanumeric-unicode",
+        "alpha-dash",
+        "alpha-dash-unicode",
+        "digits",
         "lowercase",
         "uppercase",
         "locale",

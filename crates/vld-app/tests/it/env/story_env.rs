@@ -66,7 +66,7 @@ fn prefixed_variables_into_nested_settings() {
 fn errors_are_named_by_variable() {
     let vars = [
         ("app_port", "http"),
-        ("APP_DEBUG", "yes"),
+        ("APP_DEBUG", "maybe"),
         ("APP_DB__POOL_SIZE", "0"),
     ];
     let r = from_vars_prefixed::<Settings, _, _, _>(vars, "APP_");

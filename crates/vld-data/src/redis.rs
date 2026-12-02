@@ -63,8 +63,8 @@ where
 }
 
 fn decode<T: vld::schema::VldParse>(bytes: &[u8]) -> Result<T, VldRedisError> {
-    let value: serde_json::Value =
-        serde_json::from_slice(bytes).map_err(|e| VldRedisError::Deserialization(e.to_string()))?;
+    let value: serde_json::Value = vld::input::json_from_slice(bytes)
+        .map_err(|e| VldRedisError::Deserialization(e.to_string()))?;
     T::vld_parse_value(&value).map_err(VldRedisError::Validation)
 }
 

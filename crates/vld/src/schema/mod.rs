@@ -326,4 +326,13 @@ pub trait VldSchema: Sized {
 pub trait VldParse: Sized {
     /// Parse and validate a `serde_json::Value` into this type.
     fn vld_parse_value(value: &serde_json::Value) -> Result<Self, crate::error::VldError>;
+
+    /// Check a **serialized Rust value** (what `validate()` does on
+    /// `schema!` / derived structs): fields under their serialize names,
+    /// `null` counts as absent for the struct rules, and a rule naming a key
+    /// that is not a field is skipped. Used by `vld-data` before writes.
+    /// Defaults to [`vld_parse_value`](Self::vld_parse_value).
+    fn vld_parse_instance(value: &serde_json::Value) -> Result<Self, crate::error::VldError> {
+        Self::vld_parse_value(value)
+    }
 }
