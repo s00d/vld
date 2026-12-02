@@ -25,8 +25,8 @@ pub(crate) fn decode<T>(payload: &[u8]) -> Result<T, CodecError>
 where
     T: vld::schema::VldParse,
 {
-    let json: serde_json::Value =
-        serde_json::from_slice(payload).map_err(|e| CodecError::Deserialization(e.to_string()))?;
+    let json: serde_json::Value = vld::input::json_from_slice(payload)
+        .map_err(|e| CodecError::Deserialization(e.to_string()))?;
     T::vld_parse_value(&json).map_err(CodecError::Validation)
 }
 

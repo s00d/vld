@@ -96,6 +96,9 @@ tokio-tungstenite = "0.29"
 futures-util = { version = "0.3.28", default-features = false, features = ["sink"] }
 # rmcp: an in-process MCP client and server over a duplex pipe
 rmcp = { version = "3.11", default-features = false, features = ["server", "client", "macros"] }
+# serde_json number spoof regression test (common::story_adapter): the
+# private-key guard only matters with these on
+serde_json = { workspace = true, features = ["arbitrary_precision", "raw_value"] }
 
 [[example]]
 name = "axum_basic"

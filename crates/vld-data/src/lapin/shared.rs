@@ -234,7 +234,7 @@ impl LapinChannel {
 }
 
 fn decode<T: vld::schema::VldParse>(payload: &[u8]) -> Result<T, VldLapinError> {
-    let value: serde_json::Value = serde_json::from_slice(payload)
+    let value: serde_json::Value = vld::input::json_from_slice(payload)
         .map_err(|e| VldLapinError::Deserialization(e.to_string()))?;
     T::vld_parse_value(&value).map_err(VldLapinError::Validation)
 }
