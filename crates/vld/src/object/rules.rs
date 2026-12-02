@@ -461,21 +461,23 @@ impl ObjectRules {
 
     /// The same rules with the first segment of every path renamed by `f`
     /// (struct `validate()`: deserialize to serialize names).
-    pub(crate) fn map_top_level(&self, f: &dyn Fn(&str) -> String) -> ObjectRules {
+    pub(crate) fn map_top_level(&self, f: &dyn Fn(&str) -> Option<String>) -> ObjectRules {
         let map = |p: &String| match p.split_once('.') {
-            Some((head, rest)) => format!("{}.{rest}", f(head)),
-            None if p.is_empty() => String::new(),
+            Some((head, rest)) => f(head).map(|h| format!("{h}.{rest}")),
+            None if p.is_empty() => Some(String::new()),
             None => f(p),
         };
         ObjectRules {
             rules: self
                 .rules
                 .iter()
-                .map(|r| Rule {
-                    field: map(&r.field),
-                    other: map(&r.other),
-                    fields: r.fields.iter().map(map).collect(),
-                    ..r.clone()
+                .filter_map(|r| {
+                    Some(Rule {
+                        field: map(&r.field)?,
+                        other: map(&r.other)?,
+                        fields: r.fields.iter().map(map).collect::<Option<_>>()?,
+                        ..r.clone()
+                    })
                 })
                 .collect(),
             messages: self.messages.clone(),

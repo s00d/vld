@@ -527,20 +527,25 @@ fn expand_struct(
         },
         _ => quote! {},
     };
-    // Rule paths in `validate()`: deserialize to serialize name of the first segment.
-    let renamed = infos
-        .iter()
-        .filter(|f| f.schema.is_some() && !f.flatten && f.key != f.ser_key);
-    let (ren_de, ren_ser): (Vec<_>, Vec<_>) = renamed.map(|f| (&f.key, &f.ser_key)).unzip();
+    // Rule paths in `validate()`: deserialize to serialize name of the first
+    // segment; a key that is no field is dropped (unless a flattened field
+    // may hold it).
+    let named = infos.iter().filter(|f| f.schema.is_some() && !f.flatten);
+    let (ren_de, ren_ser): (Vec<_>, Vec<_>) = named.map(|f| (&f.key, &f.ser_key)).unzip();
+    let other_key = if infos.iter().any(|f| f.flatten) {
+        quote! { ::std::option::Option::Some(__vld_k.to_owned()) }
+    } else {
+        quote! { ::std::option::Option::None }
+    };
     let rules_check = quote! {
         #rules_src
         let __vld_rules = ::vld::__private::rules_for(
             __vld_rules_src,
             __vld_ser,
-            &|__vld_k: &str| -> ::std::string::String {
+            &|__vld_k: &str| -> ::std::option::Option<::std::string::String> {
                 match __vld_k {
-                    #( #ren_de => #ren_ser.to_owned(), )*
-                    _ => __vld_k.to_owned(),
+                    #( #ren_de => ::std::option::Option::Some(#ren_ser.to_owned()), )*
+                    _ => #other_key,
                 }
             },
         );
@@ -775,11 +780,19 @@ fn expand_struct(
             ) -> ::std::result::Result<Self, ::vld::error::VldError> {
                 Self::parse_value(value)
             }
+
+            fn vld_parse_instance(
+                value: &::vld::serde_json::Value,
+            ) -> ::std::result::Result<Self, ::vld::error::VldError> {
+                Self::__vld_parse(value, true)
+            }
         }
 
         impl #impl_generics #name #ty_generics #where_clause {
             /// Validate an existing value that can be serialized to JSON
-            /// (checked under the fields' serialize names).
+            /// (checked under the fields' serialize names; `null` counts as
+            /// absent for the struct rules, and a rule naming a key that is
+            /// not a field is skipped).
             pub fn validate<__VldT: ::vld::serde::Serialize>(
                 instance: &__VldT,
             ) -> ::std::result::Result<(), ::vld::error::VldError> {

@@ -80,7 +80,8 @@ where
 {
     fn from_sql(ty: &Type, raw: &'a [u8]) -> Result<Self, BoxError> {
         let json = serde_json::Value::from_sql(ty, raw)?;
-        S::vld_parse_value(&json).map_err(VldPgError::Validation)?;
+        // The stored JSON is a serialized `T`, checked as `new()` checked it.
+        S::vld_parse_instance(&json).map_err(VldPgError::Validation)?;
         Ok(Self {
             inner: serde_json::from_value(json)?,
             _schema: std::marker::PhantomData,

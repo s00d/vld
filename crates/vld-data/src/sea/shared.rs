@@ -184,8 +184,9 @@ mod time_fmt {
 
 /// Validate an [`ActiveModel`](sea_orm::ActiveModelTrait) against schema `S`.
 ///
-/// Extracts all `Set` and `Unchanged` fields into a JSON object and runs
-/// `S::vld_parse_value()`.
+/// Extracts all `Set` and `Unchanged` fields into a JSON object and checks
+/// it as a serialized instance (`S::vld_parse_instance()`: `null` is absent
+/// for the struct rules, rules on keys that are not fields are skipped).
 ///
 /// Use this in [`ActiveModelBehavior::before_save`](sea_orm::ActiveModelBehavior::before_save)
 /// to validate before every insert/update.
@@ -199,7 +200,7 @@ where
     A: sea_orm::ActiveModelTrait,
 {
     let json = active_model_to_json(model);
-    S::vld_parse_value(&json).map_err(VldSeaError::Validation)
+    S::vld_parse_instance(&json).map_err(VldSeaError::Validation)
 }
 
 /// Validate a serializable value against schema `S`.

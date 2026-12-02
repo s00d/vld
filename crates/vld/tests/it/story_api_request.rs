@@ -433,7 +433,8 @@ struct Range {
 /// the JSON Schema emitted
 /// Then `password_confirmation` passes `deny_unknown_fields` while other
 /// extra keys do not; rule issues come after the field ones at the target's
-/// path; `validate()` reads serialize names and `None` as absent; lenient
+/// path; `validate()` reads serialize names and `None` as absent and skips
+/// `confirmed` (the instance has no confirmation key); lenient
 /// results carry the rule issues; the schema keeps
 /// `additionalProperties: false` with a `{}` property for the confirmation
 /// key; rules rebuilt per parse (`dynamic`) behave the same.
@@ -460,10 +461,7 @@ fn struct_rules_with_deny_unknown_fields() {
         zip_code: None,
     })
     .unwrap_err();
-    assert_eq!(
-        issues(&err),
-        iss(&[(".password", "field_compare"), (".zip", "required")])
-    );
+    assert_eq!(issues(&err), iss(&[(".zip", "required")]));
 
     let fields = Register::validate_fields(&bad).unwrap();
     let password = fields.iter().find(|f| f.name == "password").unwrap();

@@ -239,9 +239,9 @@ macro_rules! schema {
             }
 
             /// Serialize name of the field with the deserialize name `de`
-            /// (rule paths in `validate()`).
+            /// (rule paths in `validate()`); `None` for a key that is not a field.
             #[doc(hidden)]
-            pub fn __vld_ser_key(__vld_de: &str) -> ::std::string::String {
+            pub fn __vld_ser_key(__vld_de: &str) -> ::std::option::Option<::std::string::String> {
                 $crate::__private::ser_key_of(Self::__vld_keys(), __vld_de)
             }
 
@@ -324,6 +324,12 @@ macro_rules! schema {
             ) -> ::std::result::Result<Self, $crate::error::VldError> {
                 Self::parse_value(value)
             }
+
+            fn vld_parse_instance(
+                value: &$crate::serde_json::Value,
+            ) -> ::std::result::Result<Self, $crate::error::VldError> {
+                Self::__vld_parse(value, true)
+            }
         }
 
         impl $crate::schema::VldType for $name {
@@ -346,7 +352,9 @@ macro_rules! schema {
             ///
             /// The value is serialized via `serde`, then validated against the
             /// schema under the fields' **serialize** names (`parse()` reads
-            /// the deserialize names). Returns `Ok(())` on success,
+            /// the deserialize names); `null` counts as absent for the
+            /// struct rules, and a rule naming a key that is not a field
+            /// (`confirmed`'s `password_confirmation`) is skipped. Returns `Ok(())` on success,
             /// `Err(VldError)` with all issues on failure.
             pub fn validate<__VldT: $crate::serde::Serialize>(
                 instance: &__VldT,

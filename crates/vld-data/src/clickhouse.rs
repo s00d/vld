@@ -56,7 +56,7 @@ where
 {
     let json =
         serde_json::to_value(row).map_err(|e| VldClickhouseError::Serialization(e.to_string()))?;
-    S::vld_parse_value(&json)
+    S::vld_parse_instance(&json)
         .map(|_| ())
         .map_err(VldClickhouseError::Validation)
 }

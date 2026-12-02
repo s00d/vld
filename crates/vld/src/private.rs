@@ -189,14 +189,11 @@ fn rename_field(name: &str, rule: &str) -> String {
     }
 }
 
-/// The serialize name of the field whose deserialize name is `de` (`de`
-/// itself when no field has it): maps the top-level keys of struct rules
-/// for `validate()`.
-pub fn ser_key_of(keys: &'static [(&'static str, String, String)], de: &str) -> String {
-    keys.iter()
-        .find(|k| k.1 == de)
-        .map_or(de, |k| k.2.as_str())
-        .to_owned()
+/// The serialize name of the field whose deserialize name is `de` (`None`
+/// when no field has it): maps the top-level keys of struct rules for
+/// `validate()`.
+pub fn ser_key_of(keys: &'static [(&'static str, String, String)], de: &str) -> Option<String> {
+    keys.iter().find(|k| k.1 == de).map(|k| k.2.clone())
 }
 
 /// Identity with a type: a `#[vld(rules = …)]` expression must be an
@@ -206,11 +203,13 @@ pub fn object_rules(rules: ObjectRules) -> ObjectRules {
 }
 
 /// The struct rules as written when parsing; for `validate()` (`ser`) with
-/// their top-level keys renamed by `ser_key` (deserialize to serialize name).
+/// their top-level keys renamed by `ser_key` (deserialize to serialize
+/// name), dropping every rule that names a key which is not a field
+/// (`ser_key` gives `None`): a serialized instance never has it.
 pub fn rules_for<'a>(
     rules: Option<&'a ObjectRules>,
     ser: bool,
-    ser_key: &dyn Fn(&str) -> String,
+    ser_key: &dyn Fn(&str) -> Option<String>,
 ) -> Option<std::borrow::Cow<'a, ObjectRules>> {
     let rules = rules?;
     Some(if ser {
