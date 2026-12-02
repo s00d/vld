@@ -89,6 +89,18 @@ fn string_formats() {
         "hex_prefix" => s().hex().starts_with("ff").max(6);
         "date_prefix" => s().iso_date().starts_with("2021");
         "two_formats" => s().alphanumeric().uppercase();
+        // Laravel-style rules
+        "alpha_unicode" => s().alpha_unicode(); "alphanumeric_unicode" => s().alphanumeric_unicode();
+        "alpha_dash" => s().alpha_dash(); "alpha_dash_unicode" => s().alpha_dash_unicode().min(3).max(5);
+        "only_digits" => s().only_digits(); "digits" => s().digits(6);
+        "digits_between" => s().digits_between(1, 3);
+        "uuid_version" => s().uuid_version(3); "uuid_version_8" => s().uuid_version(8);
+        "date_format" => s().date_format("%Y-%m-%dT%H:%M:%S%z");
+        "date_format_names" => s().date_format("%A, %e %B %y (%j) %I%p");
+        "letter" => s().min(8).require_letter().require_digit();
+        "not_one_of" => s().alpha().len(1).not_one_of(["a", "b", "c", "d"]);
+        "not_affixes" => s().not_starts_with("a").not_ends_with("e").min(3);
+        "not_alpha_prefix" => s().alpha().max(2).not_starts_with("a").not_starts_with("B");
     }
 }
 

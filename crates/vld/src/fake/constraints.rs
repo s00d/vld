@@ -17,6 +17,10 @@ pub(crate) struct StrCheck {
     uuid_versions: Vec<u8>,
     /// `(format, lo, hi)`: the value must parse as one of them within bounds.
     temporal: Vec<(String, Option<Instant>, Option<Instant>)>,
+    /// The schema's `not` (value-only: `enum` / `const` / `pattern` / `anyOf`).
+    forbidden: Option<Value>,
+    /// `x-dateFormat`.
+    date_format: Option<crate::primitives::Strftime>,
 }
 
 impl StrCheck {
@@ -49,6 +53,11 @@ impl StrCheck {
             formats,
             uuid_versions,
             temporal,
+            forbidden: obj.get("not").cloned(),
+            date_format: obj
+                .get("x-dateFormat")
+                .and_then(Value::as_str)
+                .and_then(|f| crate::primitives::Strftime::parse(f).ok()),
         }
     }
 
@@ -63,12 +72,43 @@ impl StrCheck {
                 .uuid_versions
                 .iter()
                 .all(|v| s.as_bytes().get(14) == Some(&(b'0' + v)))
+            && self.date_format.as_ref().is_none_or(|f| f.is_match(s))
+            && !self
+                .forbidden
+                .as_ref()
+                .is_some_and(|n| matches_value_only(n, &Value::String(s.to_string())))
             && (self.temporal.is_empty()
                 || self.temporal.iter().any(|(fmt, lo, hi)| {
                     instant(fmt, s)
                         .is_some_and(|t| lo.is_none_or(|l| t >= l) && hi.is_none_or(|h| t <= h))
                 }))
     }
+}
+
+/// `v` matches a value-only schema (vld's `not` content): `enum`, `const`,
+/// `pattern` (strings), `anyOf` of those. Anything else never matches.
+pub(crate) fn matches_value_only(schema: &Value, v: &Value) -> bool {
+    let Some(o) = schema.as_object() else {
+        return false;
+    };
+    if let Some(e) = o.get("enum").and_then(Value::as_array)
+        && e.iter().any(|x| crate::primitives::json_eq(x, v))
+    {
+        return true;
+    }
+    if let Some(c) = o.get("const")
+        && crate::primitives::json_eq(c, v)
+    {
+        return true;
+    }
+    if let (Some(p), Some(s)) = (o.get("pattern").and_then(Value::as_str), v.as_str())
+        && regex_lite::Regex::new(p).is_ok_and(|r| r.is_match(s))
+    {
+        return true;
+    }
+    o.get("anyOf")
+        .and_then(Value::as_array)
+        .is_some_and(|a| a.iter().any(|x| matches_value_only(x, v)))
 }
 
 /// The date formats a string schema is bounded as: its `date` / `date-time` /
@@ -124,6 +164,9 @@ fn password_schema(rules: &Map<String, Value>) -> crate::primitives::ZString {
     if on("symbol") {
         s = s.require_symbol();
     }
+    if on("letter") {
+        s = s.require_letter();
+    }
     if let Some(n) = rules.get("maxRepeat").and_then(Value::as_u64) {
         s = s.max_repeat(n as usize);
     }
@@ -137,7 +180,7 @@ fn format_schema(fmt: &str) -> Option<crate::primitives::ZString> {
     Some(match fmt {
         "email" => s.email(),
         "uri" | "url" | "url-strict" => s.url(),
-        "uuid" | "uuid-v1" | "uuid-v4" | "uuid-v7" => s.uuid(),
+        f if f == "uuid" || f.starts_with("uuid-v") => s.uuid(),
         "ip" => s.ip(),
         "ipv4" => s.ipv4(),
         "ipv6" => s.ipv6(),
@@ -158,6 +201,11 @@ fn format_schema(fmt: &str) -> Option<crate::primitives::ZString> {
         "ascii" => s.ascii(),
         "alpha" => s.alpha(),
         "alphanumeric" => s.alphanumeric(),
+        "alpha-unicode" => s.alpha_unicode(),
+        "alphanumeric-unicode" => s.alphanumeric_unicode(),
+        "alpha-dash" => s.alpha_dash(),
+        "alpha-dash-unicode" => s.alpha_dash_unicode(),
+        "digits" => s.only_digits(),
         "lowercase" => s.lowercase(),
         "uppercase" => s.uppercase(),
         "byte" => s.base64(),

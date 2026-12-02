@@ -289,6 +289,50 @@ fn limits_and_unsupported_shapes() {
     );
 }
 
+/// Given a request with value negations (`not_one_of`, `not_starts_with`)
+/// When LLM schemas are built for every provider
+/// Then the `not` becomes description text the model reads (OpenAI, Anthropic,
+/// Gemini) or stays (Generic), while any other `not` is still refused.
+#[test]
+fn value_negations_become_notes() {
+    let req = vld::object()
+        .field("user", vld::string().not_one_of(["root", "admin"]))
+        .field(
+            "slug",
+            vld::string().not_starts_with("_").not_ends_with("-"),
+        );
+    for p in [
+        Provider::OpenAiStrict,
+        Provider::Anthropic,
+        Provider::Gemini,
+    ] {
+        let out = req.llm_schema(p).unwrap();
+        let user = &out["properties"]["user"];
+        assert!(user.get("not").is_none(), "{p:?}: {out}");
+        assert_eq!(
+            user["description"],
+            json!(r#"not one of "root", "admin""#),
+            "{p:?}"
+        );
+        let slug = out["properties"]["slug"]["description"].as_str().unwrap();
+        assert_eq!(slug, "not matching ^_; not matching -$", "{p:?}");
+    }
+    let generic = req.llm_schema(Provider::Generic).unwrap();
+    assert_eq!(
+        generic["properties"]["user"]["not"],
+        json!({"enum": ["root", "admin"]})
+    );
+    let shaped =
+        json!({"type": "object", "properties": {"a": {"type": "string", "not": {"minLength": 3}}}});
+    assert_eq!(
+        llm_schema(&shaped, Provider::Anthropic),
+        Err(LlmSchemaError::Unsupported {
+            path: "#/properties/a".into(),
+            keyword: "not".into()
+        })
+    );
+}
+
 /// Given model replies in the usual shapes (raw JSON, a fenced block after
 /// prose, JSON inside prose with braces in strings, no JSON at all)
 /// When parsed with `parse_llm`

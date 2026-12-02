@@ -563,6 +563,9 @@ fn sample_codes() -> Vec<IssueCode> {
         SerializeError { detail: "x".into() },
         IoError,
         ParseError,
+        ExcludedValue {
+            options: vec!["a".into()],
+        },
         Custom {
             code: "mine".into(),
         },
@@ -670,6 +673,19 @@ fn candidate_keys() -> Vec<String> {
         PasswordSymbol,
         PasswordRepeat { max_repeat: 2 },
         PasswordStrength { min_score: 3 },
+        AlphaUnicode,
+        AlphanumericUnicode,
+        AlphaDash,
+        AlphaDashUnicode,
+        Digits,
+        UuidVersion { version: 8 },
+        DateFormat {
+            format: "%Y".into(),
+        },
+        NotStartsWith { prefix: "p".into() },
+        NotEndsWith { suffix: "s".into() },
+        NotRegex,
+        PasswordLetter,
     ];
     let formats = [
         FormatKind::Decimal,

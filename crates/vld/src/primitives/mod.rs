@@ -74,6 +74,8 @@ pub use socket_addr::ZSocketAddr;
 pub use string::ZString;
 #[cfg(any(feature = "ts", feature = "fake"))]
 pub(crate) use string::{COUNTRIES_ALPHA2, COUNTRIES_ALPHA3, IBAN_LENGTHS};
+#[cfg(feature = "fake")]
+pub(crate) use string::{DateParts, Strftime};
 #[cfg(feature = "string-advanced")]
 #[cfg_attr(docsrs, doc(cfg(feature = "string-advanced")))]
 pub use string::{ZParsedString, ZUrl, ZUuid};

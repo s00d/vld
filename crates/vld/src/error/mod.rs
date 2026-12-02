@@ -16,7 +16,7 @@
 //! | `TooSmall` | `too_small` | `too_small.<origin>`, `too_small` (exclusive: `too_small_exclusive[.<origin>]`) | `origin`, `minimum`, `inclusive` |
 //! | `TooBig` | `too_big` | `too_big.<origin>`, `too_big` (exclusive: `too_big_exclusive[.<origin>]`) | `origin`, `maximum`, `inclusive` |
 //! | `InvalidLength` | `invalid_length` | `invalid_length.<origin>` | `origin`, `expected` |
-//! | `InvalidString` | `invalid_string` | `invalid_string.<validation>` | `validation` (+ `prefix` / `suffix` / `substring` / `max_repeat` / `min_score`) |
+//! | `InvalidString` | `invalid_string` | `invalid_string.<validation>` | `validation` (+ `prefix` / `suffix` / `substring` / `max_repeat` / `min_score` / `version` / `format`) |
 //! | `InvalidFormat` | `invalid_format` | `invalid_format.<format>` | `format` |
 //! | `InvalidDate` | `invalid_date` | `invalid_date.<kind>` | `kind` |
 //! | `InvalidTimezoneOffset` | `invalid_timezone_offset` | — | `expected` |
@@ -54,6 +54,7 @@
 //! | `SerializeError` | `serialize_error` | — | `detail` |
 //! | `IoError` | `io_error` | — | — |
 //! | `ParseError` | `parse_error` | — | — |
+//! | `ExcludedValue` | `excluded_value` | — | `options` |
 //! | `Custom` | the user code | `<code>`, `custom` | `code` |
 //!
 //! Origins ([`SizeOrigin::key`]): `string`, `number`, `decimal`, `array`,

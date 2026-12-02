@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [Unreleased]
+
+### Added
+
+- Laravel-style string rules: `alpha_unicode()`, `alphanumeric_unicode()`, `alpha_dash()`, `alpha_dash_unicode()` (Unicode letters through `char::is_alphabetic` / `is_alphanumeric`), `only_digits()`, `digits(n)` / `digits_between(min, max)`, `uuid_version(1..=8)` (core, no feature), `date_format("%d.%m.%Y")` (a strftime subset, shape and calendar checked; JSON Schema `x-dateFormat` + shape `pattern`), the negations `not_starts_with`, `not_ends_with`, `not_pattern` (feature `regex`) and `not_one_of` (new issue `excluded_value`), and the password rule `require_letter()`. Each has a `_msg` twin and a `with_messages` key, messages in all 29 languages. Negations are one standard JSON Schema `not` (`{enum}` / `{pattern}`, an `anyOf` of them when several), checked by `vld::ts` (Zod 3 / Zod 4 / Valibot), avoided by `vld::fake` and turned into description text by `vld::llm` (any other `not` is still an error there). Guide: [strings](https://s00d.github.io/vld/schemas/strings).
+
 ## [0.9.0] - 2026-11-21
 
 ### Breaking changes

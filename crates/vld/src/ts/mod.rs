@@ -654,9 +654,7 @@ fn format_acts(t: Target, fmt: &str) -> Vec<Act> {
         // the `uri` format and is generated as an http(s) URL too.
         "uri" | "url" | "url-strict" => vec![both("url()", "url()"), http()],
         "uuid" => vec![both("uuid()", "uuid()")],
-        "uuid-v1" => uuid_v(1),
-        "uuid-v4" => uuid_v(4),
-        "uuid-v7" => uuid_v(7),
+        f if uuid_version(f).is_some() => uuid_v(uuid_version(f).unwrap_or_default()),
         "ipv4" => vec![both("ip({ version: \"v4\" })", "ipv4()")],
         "ipv6" => vec![both("ip({ version: \"v6\" })", "ipv6()")],
         // Zod 4 dropped `.ip()`.
@@ -698,6 +696,12 @@ fn format_acts(t: Target, fmt: &str) -> Vec<Act> {
         "ascii" => vec![re("/^[\\x00-\\x7F]*$/".to_string())],
         "alpha" => vec![re("/^[A-Za-z]*$/".to_string())],
         "alphanumeric" => vec![re("/^[A-Za-z0-9]*$/".to_string())],
+        // `\p{Alphabetic}` / `\p{N}`: the properties of Rust's `char::is_alphabetic` / `is_numeric`.
+        "alpha-unicode" => vec![re("/^\\p{Alphabetic}*$/u".to_string())],
+        "alphanumeric-unicode" => vec![re("/^[\\p{Alphabetic}\\p{N}]*$/u".to_string())],
+        "alpha-dash" => vec![re("/^[A-Za-z0-9_-]*$/".to_string())],
+        "alpha-dash-unicode" => vec![re("/^[\\p{Alphabetic}\\p{N}_-]*$/u".to_string())],
+        "digits" => vec![re("/^[0-9]*$/".to_string())],
         "lowercase" => vec![check("(s) => s === s.toLowerCase()", "Must be lowercase")],
         "uppercase" => vec![check("(s) => s === s.toUpperCase()", "Must be uppercase")],
         "locale" => vec![re("/^[a-z]{2}(-[A-Z]{2})?$/".to_string())],
@@ -782,6 +786,13 @@ fn format_acts(t: Target, fmt: &str) -> Vec<Act> {
     }
 }
 
+/// The `N` of a `uuid-vN` format (`1..=8`).
+fn uuid_version(fmt: &str) -> Option<u8> {
+    fmt.strip_prefix("uuid-v")
+        .and_then(|v| v.parse().ok())
+        .filter(|v| (1..=8).contains(v))
+}
+
 /// Zod 4 top-level string schema for `fmt` plus the checks it still needs, or
 /// `None` when the format stays a `z.string()` chain.
 ///
@@ -800,9 +811,7 @@ fn zod4_format(fmt: &str) -> Option<(String, Vec<Act>)> {
     let base = match fmt {
         "email" => "z.email()",
         "uuid" => "z.guid()",
-        "uuid-v1" => return uuid_v(1),
-        "uuid-v4" => return uuid_v(4),
-        "uuid-v7" => return uuid_v(7),
+        f if uuid_version(f).is_some() => return uuid_v(uuid_version(f).unwrap_or_default()),
         // `z.url()` accepts any scheme; vld wants http(s).
         "uri" | "url" | "url-strict" => {
             return Some((
@@ -1404,6 +1413,7 @@ fn password_acts(rules: &serde_json::Map<String, Value>) -> Vec<Act> {
             "/[^\\p{Alphabetic}\\p{N}\\s]/u",
             "Must contain a symbol",
         ),
+        ("letter", "/\\p{Alphabetic}/u", "Must contain a letter"),
     ] {
         if flag(key) {
             acts.push(check(&format!("(s) => {re}.test(s)"), msg));
@@ -1463,6 +1473,11 @@ fn constraint_acts(t: Target, ty: &str, schema: &Value, format_in_base: bool) ->
             }
             if let Some(Value::Object(rules)) = schema.get("x-password") {
                 acts.extend(password_acts(rules));
+            }
+            if let Some(f) = schema.get("x-dateFormat").and_then(Value::as_str) {
+                acts.push(Act::Note(format!(
+                    "date format {f}: shape only, calendar not checked"
+                )));
             }
             for (key, op, word) in [("x-past", "<", "past"), ("x-future", ">", "future")] {
                 if schema.get(key).and_then(Value::as_bool) == Some(true) {
@@ -1553,7 +1568,51 @@ fn constraint_acts(t: Target, ty: &str, schema: &Value, format_in_base: bool) ->
         }
         _ => {}
     }
+    if let Some(not) = schema.get("not") {
+        acts.extend(not_act(not));
+    }
     acts
+}
+
+/// JS predicate on `x` for a value-only schema (vld's `not` content:
+/// `enum`, `const`, `pattern`, `anyOf` of those); `None` for anything else.
+fn js_value_match(schema: &Value) -> Option<String> {
+    let o = schema.as_object()?;
+    let mut parts = Vec::new();
+    for (k, v) in o {
+        parts.push(match (k.as_str(), v) {
+            ("enum", Value::Array(e)) => format!(
+                "{}.some((c) => JSON.stringify(c) === JSON.stringify(x))",
+                Value::Array(e.clone())
+            ),
+            ("const", c) => js_eq(c),
+            ("pattern", Value::String(p)) => {
+                let (src, flags) = js_regex(p)?;
+                format!(
+                    "typeof x === \"string\" && new RegExp({}, {}).test(x)",
+                    js_str(&src),
+                    js_str(&flags)
+                )
+            }
+            ("anyOf", Value::Array(a)) => {
+                let alts: Option<Vec<String>> = a.iter().map(js_value_match).collect();
+                format!("({})", alts?.join(" || "))
+            }
+            _ => return None,
+        });
+    }
+    (!parts.is_empty()).then(|| parts.join(" && "))
+}
+
+/// A negated check for `not` (a note when it is not value-only / portable).
+fn not_act(not: &Value) -> Option<Act> {
+    if matches!(not, Value::Bool(true)) || not.as_object().is_some_and(|o| o.is_empty()) {
+        return None;
+    }
+    Some(match js_value_match(not) {
+        Some(m) => check(&format!("(x) => !({m})"), &format!("Must not match {not}")),
+        None => Act::Note(format!("not {not}: not checked")),
+    })
 }
 
 fn convert_object(t: Target, schema: &Value) -> String {

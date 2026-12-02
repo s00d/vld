@@ -406,6 +406,39 @@ fn helper_documents_and_exotic_fields() {
 /// twice.
 #[test]
 fn exact_schemas_of_types() {
+    // Laravel-style string rules: one `not` (an `anyOf` when several),
+    // `x-dateFormat` + shape, `uuid-vN`, the new formats in `allOf`.
+    assert_eq!(
+        vld::string().not_one_of(["a"]).json_schema(),
+        json!({"type": "string", "not": {"enum": ["a"]}})
+    );
+    assert_eq!(
+        vld::string()
+            .not_starts_with("a.")
+            .not_ends_with("$")
+            .not_one_of(["x", "y"])
+            .json_schema(),
+        json!({"type": "string", "not": {"anyOf": [
+            {"pattern": "^a\\."}, {"pattern": "\\$$"}, {"enum": ["x", "y"]}
+        ]}})
+    );
+    assert_eq!(
+        vld::string().date_format("%d.%m %H").json_schema(),
+        json!({"type": "string", "x-dateFormat": "%d.%m %H",
+               "pattern": "^(0[1-9]|[12]\\d|3[01])\\.(0[1-9]|1[0-2]) ([01]\\d|2[0-3])$"})
+    );
+    assert_eq!(
+        vld::string().uuid_version(6).alpha_dash().json_schema(),
+        json!({"type": "string", "format": "uuid-v6", "allOf": [{"format": "alpha-dash"}]})
+    );
+    assert_eq!(
+        vld::string().require_letter().json_schema(),
+        json!({"type": "string", "format": "password", "x-password": {"letter": true}})
+    );
+    assert_eq!(
+        vld::string().digits(4).json_schema(),
+        json!({"type": "string", "format": "digits", "minLength": 4, "maxLength": 4})
+    );
     assert_eq!(
         vld::u8().json_schema(),
         json!({"type": "integer", "format": "uint8", "minimum": 0, "maximum": 255})
@@ -772,6 +805,24 @@ const KNOWN_DIVERGENCES: &[(&str, &str, bool, &str)] = &[
         false,
         "set size bounds count unique items: emitted as x-maxUniqueItems (not enforced)",
     ),
+    (
+        "uuid_version",
+        r#""0190c4b0-8b8a-4c3e-9f1a-0123456789ab""#,
+        false,
+        "custom format `uuid-v8`: jsonschema ignores unknown formats",
+    ),
+    (
+        "date_format",
+        r#""2023-02-29""#,
+        false,
+        "the `pattern` is the shape only; the calendar is `x-dateFormat` (not enforced)",
+    ),
+    (
+        "alpha_unicode",
+        r#""a1""#,
+        false,
+        "custom format `alpha-unicode`: jsonschema ignores unknown formats",
+    ),
 ];
 
 fn cases() -> Vec<Case> {
@@ -999,6 +1050,58 @@ fn cases() -> Vec<Case> {
             "bytes_base64",
             vld::bytes().base64().len(3),
             vec![json!("AQID"), json!("AQ==")],
+        ),
+        case(
+            "string_negations",
+            vld::string()
+                .not_one_of(["root", "a.b"])
+                .not_starts_with("_")
+                .not_ends_with(".")
+                .min(1),
+            vec![
+                json!("alice"),
+                json!("root"),
+                json!("Root"),
+                json!("a.b"),
+                json!("axb"),
+                json!("_x"),
+                json!("x_"),
+                json!("x."),
+                json!(""),
+            ],
+        ),
+        case(
+            "not_one_of",
+            vld::string().not_one_of(["x"]),
+            vec![json!("x"), json!("y"), json!(1)],
+        ),
+        case(
+            "uuid_version",
+            vld::string().uuid_version(8),
+            vec![
+                json!("0190c4b0-8b8a-8c3e-9f1a-0123456789ab"),
+                json!("0190c4b0-8b8a-4c3e-9f1a-0123456789ab"),
+            ],
+        ),
+        case(
+            "date_format",
+            vld::string().date_format("%Y-%m-%d"),
+            vec![
+                json!("2024-02-29"),
+                json!("2023-02-29"),
+                json!("2024-2-29"),
+                json!("2024-13-01"),
+            ],
+        ),
+        case(
+            "alpha_unicode",
+            vld::string().alpha_unicode(),
+            vec![json!("été"), json!("a1")],
+        ),
+        case(
+            "digits",
+            vld::string().digits(3),
+            vec![json!("123"), json!("12")],
         ),
     ]
 }

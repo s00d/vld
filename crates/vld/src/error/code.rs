@@ -368,6 +368,40 @@ pub enum StringValidation {
         /// Required zxcvbn score.
         min_score: u8,
     },
+    /// Unicode letters only (`alpha_unicode()`, `char::is_alphabetic`).
+    AlphaUnicode,
+    /// Unicode letters and digits only (`alphanumeric_unicode()`).
+    AlphanumericUnicode,
+    /// ASCII letters, digits, `-` and `_` only (`alpha_dash()`).
+    AlphaDash,
+    /// Unicode letters, digits, `-` and `_` only (`alpha_dash_unicode()`).
+    AlphaDashUnicode,
+    /// ASCII digits only (`only_digits()`, `digits(n)`).
+    Digits,
+    /// UUID of one version (`uuid_version(v)`).
+    UuidVersion {
+        /// Required version nibble (1-8).
+        version: u8,
+    },
+    /// Date in a strftime format (`date_format(fmt)`).
+    DateFormat {
+        /// The strftime format (`%Y-%m-%d`).
+        format: String,
+    },
+    /// Starts with a forbidden `prefix` (`not_starts_with()`).
+    NotStartsWith {
+        /// Forbidden prefix.
+        prefix: String,
+    },
+    /// Ends with a forbidden `suffix` (`not_ends_with()`).
+    NotEndsWith {
+        /// Forbidden suffix.
+        suffix: String,
+    },
+    /// Matches a forbidden regular expression (`not_pattern()`).
+    NotRegex,
+    /// Password without a letter (`require_letter()`).
+    PasswordLetter,
 }
 
 impl StringValidation {
@@ -439,6 +473,17 @@ impl StringValidation {
             PasswordSymbol => "password_symbol",
             PasswordRepeat { .. } => "password_repeat",
             PasswordStrength { .. } => "password_strength",
+            AlphaUnicode => "alpha_unicode",
+            AlphanumericUnicode => "alphanumeric_unicode",
+            AlphaDash => "alpha_dash",
+            AlphaDashUnicode => "alpha_dash_unicode",
+            Digits => "digits",
+            UuidVersion { .. } => "uuid_version",
+            DateFormat { .. } => "date_format",
+            NotStartsWith { .. } => "not_starts_with",
+            NotEndsWith { .. } => "not_ends_with",
+            NotRegex => "not_regex",
+            PasswordLetter => "password_letter",
         }
     }
 }
@@ -630,6 +675,11 @@ pub enum IssueCode {
     IoError,
     /// Input is not valid JSON.
     ParseError,
+    /// Value is one of the excluded `options` (`not_one_of()`).
+    ExcludedValue {
+        /// Excluded values.
+        options: Vec<String>,
+    },
     /// User-defined code.
     Custom {
         /// The user-defined code.
@@ -701,6 +751,7 @@ impl IssueCode {
             SerializeError { .. } => "serialize_error",
             IoError => "io_error",
             ParseError => "parse_error",
+            ExcludedValue { .. } => "excluded_value",
             Custom { code } => code,
         }
     }
@@ -794,6 +845,14 @@ impl IssueCode {
                 (StringValidation::Contains { substring }, "substring") => {
                     Some(Cow::Borrowed(substring))
                 }
+                (StringValidation::NotStartsWith { prefix }, "prefix") => {
+                    Some(Cow::Borrowed(prefix))
+                }
+                (StringValidation::NotEndsWith { suffix }, "suffix") => Some(Cow::Borrowed(suffix)),
+                (StringValidation::UuidVersion { version }, "version") => {
+                    Some(Cow::Owned(version.to_string()))
+                }
+                (StringValidation::DateFormat { format }, "format") => Some(Cow::Borrowed(format)),
                 (StringValidation::PasswordRepeat { max_repeat }, "max_repeat") => {
                     Some(Cow::Owned(max_repeat.to_string()))
                 }
@@ -809,7 +868,7 @@ impl IssueCode {
             (InvalidTimezoneOffset { expected }, "expected") => Some(Cow::Borrowed(expected)),
             (NotMultipleOf { divisor }, "divisor") => Some(Cow::Owned(display_value(divisor))),
             (InvalidLiteral { expected }, "expected") => Some(Cow::Owned(expected.to_string())),
-            (InvalidEnumValue { options }, "options") => {
+            (InvalidEnumValue { options }, "options") | (ExcludedValue { options }, "options") => {
                 Some(Cow::Owned(join(options, |o| format!("\"{}\"", o))))
             }
             (InvalidDiscriminator { options }, "options") => {
@@ -916,6 +975,7 @@ const PARAM_NAMES: &[&str] = &[
     "substring",
     "max_repeat",
     "min_score",
+    "version",
     "format",
     "kind",
     "divisor",
@@ -1032,6 +1092,9 @@ mod tests {
             SerializeError { detail: "x".into() },
             IoError,
             ParseError,
+            ExcludedValue {
+                options: vec!["a".into()],
+            },
             Custom {
                 code: "mine".into(),
             },
@@ -1080,6 +1143,7 @@ mod tests {
                 | SerializeError { .. }
                 | IoError
                 | ParseError
+                | ExcludedValue { .. }
                 | Custom { .. } => {}
             }
         }

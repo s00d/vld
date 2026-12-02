@@ -363,6 +363,56 @@ fn node_cases() -> Vec<Case> {
             vld::array(vld::number()).unique(),
             vec![json!([1, 2]), json!([1, 1])],
         ),
+        // Laravel-style string rules.
+        case(
+            vld::string()
+                .not_one_of(["root", "admin"])
+                .not_starts_with("_")
+                .not_ends_with("."),
+            s(&["alice", "root", "admin", "_x", "x.", "x_", "Root"]),
+        ),
+        case(
+            vld::string().alpha_unicode(),
+            s(&["Straße", "日本", "кот", "Ⅰ", "a1", "a b", "e\u{301}", ""]),
+        ),
+        case(
+            vld::string().alphanumeric_unicode(),
+            s(&["a1", "٣٤", "é9", "a-1", "a_"]),
+        ),
+        case(vld::string().alpha_dash(), s(&["a-b_1", "é", "a b", "-_"])),
+        case(
+            vld::string().alpha_dash_unicode(),
+            s(&["é-b_1", "日本-1", "a b", "a.b"]),
+        ),
+        case(vld::string().digits(3), s(&["123", "12", "12a", "١٢٣"])),
+        case(
+            vld::string().uuid_version(8),
+            s(&[
+                "0190c4b0-8b8a-8c3e-9f1a-0123456789ab",
+                "0190c4b0-8b8a-4c3e-9f1a-0123456789ab",
+                "0190c4b0-8b8a-8c3e-9f1a-0123456789a",
+            ]),
+        ),
+        case(
+            vld::string().uuid_version(3),
+            s(&[
+                "0190c4b0-8b8a-3c3e-9f1a-0123456789ab",
+                "0190c4b0-8b8a-4c3e-9f1a-0123456789ab",
+            ]),
+        ),
+        case(
+            vld::string().date_format("%d.%m.%Y %H:%M"),
+            s(&[
+                "29.02.2024 23:59",
+                "1.02.2024 10:00",
+                "29.13.2024 10:00",
+                "29.02.2024 24:00",
+            ]),
+        ),
+        case(
+            vld::string().min(4).require_letter(),
+            s(&["abc1", "1234", "é123", "12345!"]),
+        ),
         case(animal(), animal_samples()),
         Case {
             zod: <Shape as vld::ts::ToZod>::to_zod(),

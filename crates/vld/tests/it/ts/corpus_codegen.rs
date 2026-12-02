@@ -663,6 +663,45 @@ fn rows() -> Vec<(Value, Vec<(Target, Want)>)> {
                 Eq("z.guid().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4/)"),
             )],
         ),
+        // Value negations: one negated refinement over the `not` content.
+        (
+            vld::string()
+                .not_one_of(["a"])
+                .not_starts_with("_")
+                .json_schema(),
+            vec![
+                (
+                    Zod,
+                    Eq(
+                        r#"z.string().refine((x) => !((["a"].some((c) => JSON.stringify(c) === JSON.stringify(x)) || typeof x === "string" && new RegExp("^_", "").test(x))), "Must not match {\"anyOf\":[{\"enum\":[\"a\"]},{\"pattern\":\"^_\"}]}")"#,
+                    ),
+                ),
+                (Valibot, Starts("v.pipe(v.string(), v.check((x) => !(")),
+                (Zod4, Has("{ error: ")),
+            ],
+        ),
+        (
+            vld::string().date_format("%Y").json_schema(),
+            vec![(
+                Zod,
+                Eq(
+                    r#"z.string() /* date format %Y: shape only, calendar not checked */.regex(new RegExp("^\\d{4}$"))"#,
+                ),
+            )],
+        ),
+        (
+            vld::string().uuid_version(8).json_schema(),
+            vec![
+                (
+                    Zod4,
+                    Eq("z.guid().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-8/)"),
+                ),
+                (
+                    Zod,
+                    Eq("z.string().uuid().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-8/)"),
+                ),
+            ],
+        ),
         // `z.iso.datetime()` would reject vld's `t` / `z` and take `HH:MM`.
         (
             vld::string().iso_datetime().json_schema(),
@@ -987,6 +1026,7 @@ fn every_format_has_its_check() {
         "uuid-v1",
         "uuid-v4",
         "uuid-v7",
+        "uuid-v8",
         "ipv4",
         "ipv6",
         "ip",
@@ -1003,6 +1043,11 @@ fn every_format_has_its_check() {
         "ascii",
         "alpha",
         "alphanumeric",
+        "alpha-unicode",
+        "alphanumeric-unicode",
+        "alpha-dash",
+        "alpha-dash-unicode",
+        "digits",
         "lowercase",
         "uppercase",
         "locale",
