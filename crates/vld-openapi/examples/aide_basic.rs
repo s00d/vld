@@ -1,6 +1,6 @@
-use vld_openapi::schemars0::prelude::*;
-use vld_openapi::schemars0::schemars;
-use vld_openapi::schemars0::schemars::JsonSchema;
+use vld_openapi::schemars::prelude::*;
+use vld_openapi::schemars::schemars;
+use vld_openapi::schemars::schemars::JsonSchema;
 
 vld::schema! {
     #[derive(Debug)]

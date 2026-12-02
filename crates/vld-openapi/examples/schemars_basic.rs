@@ -1,5 +1,5 @@
-use vld_openapi::schemars1::prelude::*;
-use vld_openapi::schemars1::schemars;
+use vld_openapi::schemars::prelude::*;
+use vld_openapi::schemars::schemars;
 
 // === Forward: vld → schemars ===
 

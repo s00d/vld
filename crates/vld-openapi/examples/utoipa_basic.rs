@@ -1,4 +1,4 @@
-use vld_openapi::utoipa5::{impl_to_schema, utoipa};
+use vld_openapi::utoipa::{impl_to_schema, utoipa};
 
 // Nested struct — automatically registered as OpenAPI component
 vld::schema! {
