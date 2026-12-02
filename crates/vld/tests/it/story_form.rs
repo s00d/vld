@@ -707,3 +707,33 @@ fn present_with_reads_key_presence() {
     }
     assert!(present.parse_value(&json!({})).is_ok());
 }
+
+/// Given a `required_if` listing prices as typed text (`"7.50"`, `"1000"`),
+/// when the other input holds the same number in another spelling,
+/// then numeric text matches by value, as PHP's `==` (`"7.5"`, `"1e3"`,
+/// `" 7.50 "`); other text stays exact.
+#[test]
+fn required_if_numeric_text_matches_by_value() {
+    let order = vld::object()
+        .field_optional("price", vld::any())
+        .field_optional("approval", vld::any())
+        .rules(vld::object_rules().required_if("approval", "price", ["7.50", "1000", "abc"]));
+    for price in [
+        json!("7.5"),
+        json!("1e3"),
+        json!(" 7.50 "),
+        json!(1000),
+        json!("abc"),
+    ] {
+        assert!(
+            order.parse_value(&json!({"price": price})).is_err(),
+            "{price}"
+        );
+    }
+    for price in [json!("7.51"), json!("ABC"), json!("abc ")] {
+        assert!(
+            order.parse_value(&json!({"price": price})).is_ok(),
+            "{price}"
+        );
+    }
+}

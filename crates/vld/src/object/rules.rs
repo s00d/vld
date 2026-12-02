@@ -108,8 +108,9 @@ pub(crate) struct Rule {
 /// - `*_if` / `*_unless` **values** match loosely, the same in both
 ///   directions: JSON equality (`1 == 1.0`); a boolean on either side
 ///   matches its words (`true`: `"true"`, `"on"`, `"1"`, `1`; `false`:
-///   `"false"`, `"off"`, `"0"`, `0`); a number matches numeric text of its
-///   value; `null` matches absent and `null`.
+///   `"false"`, `"off"`, `"0"`, `0`); numbers and numeric text match by
+///   value, as PHP's `==` (`"7.5"` matches `"7.50"`, `"1e3"` matches
+///   `1000`), other text exactly; `null` matches absent and `null`.
 /// - **numeric text** is PHP's `is_numeric`: optional surrounding whitespace
 ///   and sign, digits with an optional fraction, an optional exponent
 ///   (`"10.50"`, `"007"`, `"1e3"`, `" 2 "`); `"0x1A"`, `"inf"` are not.
@@ -735,8 +736,9 @@ pub(crate) fn declined(v: &Value) -> bool {
 
 /// Loose match of `actual` against one `*_if` / `*_unless` value, the same
 /// in both directions: JSON equality; a boolean on either side against its
-/// words (`true`: `"true"`, `"on"`, `"1"`, `1`); a number against numeric
-/// text.
+/// words (`true`: `"true"`, `"on"`, `"1"`, `1`); numbers and numeric text
+/// by value, as PHP's `==` (`"7.5"` matches `"7.50"`, `"1e3"` matches
+/// `1000`); other text exactly.
 fn matches(actual: Option<&Value>, expected: &Value) -> bool {
     let Some(a) = actual else {
         return expected.is_null();
@@ -748,8 +750,10 @@ fn matches(actual: Option<&Value>, expected: &Value) -> bool {
         (Value::Bool(_), _) | (_, Value::Bool(_)) => {
             bool_like(a).is_some() && bool_like(a) == bool_like(expected)
         }
-        (Value::String(s), Value::Number(n)) | (Value::Number(n), Value::String(s)) => {
-            match (numeric_text(s), Num::of(n)) {
+        // Two numbers, or numeric text on either side, by value (PHP `==`:
+        // `"7.5" == "7.50"`, `"1e3" == 1000`); other text stays exact.
+        (Value::String(_) | Value::Number(_), Value::String(_) | Value::Number(_)) => {
+            match (numeric(a), numeric(expected)) {
                 (Some(x), Some(y)) => x.cmp(y) == Some(Ordering::Equal),
                 _ => false,
             }
