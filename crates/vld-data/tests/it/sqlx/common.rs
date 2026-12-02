@@ -1,8 +1,8 @@
-//! Helpers shared by the SQLx test modules of one major.
+//! Helpers shared by the SQLx test modules.
 #![allow(dead_code)] // each feature combination uses a different subset
 
-use super::sqlx::{self, SqlitePool};
 use super::vld_sqlx::VldSqlxError;
+use sqlx::{self, SqlitePool};
 
 vld::schema! {
     #[derive(Debug)]
@@ -92,16 +92,11 @@ pub fn pairs(expected: &[(&str, &str)]) -> Vec<(String, String)> {
 }
 
 /// A fresh in-memory database of its own.
-///
-/// Not `":memory:"`: SQLx names each such database `sqlx-in-memory-<n>` in
-/// SQLite's process-wide shared cache, with one counter per SQLx crate, so
-/// with both majors in one test binary a 0.8 pool and a 0.9 pool would open
-/// the same database. The name here carries the major.
 pub async fn memory_pool() -> SqlitePool {
     use std::sync::atomic::{AtomicUsize, Ordering};
     static SEQ: AtomicUsize = AtomicUsize::new(0);
     let n = SEQ.fetch_add(1, Ordering::Relaxed);
-    let url = format!("sqlite:file:vld-{}-{n}?mode=memory", super::MAJOR);
+    let url = format!("sqlite:file:vld-{n}?mode=memory");
     SqlitePool::connect(&url).await.unwrap()
 }
 

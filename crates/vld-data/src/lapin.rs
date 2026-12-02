@@ -1,9 +1,32 @@
-//! The lapin integration, written once against `super::lapin` and compiled
-//! by `lapin2.rs` / `lapin3.rs` / `lapin4.rs`; what differs between the
-//! majors is in their `compat` modules.
+//! # `vld_data::lapin` — lapin (RabbitMQ) integration for `vld`
+//!
+//! Wrap a channel: `let channel = LapinChannel::new(channel);`
+//!
+//! The wrapper adds:
+//!
+//! - publish helper: `publish`
+//! - get/decode helpers: `basic_get`, `decode_bytes`, `decode_delivery`, `decode_get`
+//! - settle helpers: `ack_or_nack_decode` (ack when valid, nack when invalid),
+//!   `ack_decode` (ack when valid — an invalid "poison" message stays unacked),
+//!   `nack_decode` / `reject_decode` (nack/reject when invalid, so poison
+//!   messages are not left unacked)
+//! - the same for `basic_get` messages: `ack_decode_get`, `nack_decode_get`, `reject_decode_get`
+//!
+//! All other native `lapin::Channel` methods are still available through deref.
+//!
+//! Published values are `Serialize + VldParse` (a `vld::schema!` struct with
+//! `#[derive(serde::Serialize)]`). Feature `lapin`, matching your
+//! `lapin` 4 dependency (lapin 2 and 3 were supported up to vld 0.9.x).
+//!
+//! ```no_run
+//! use vld_data::lapin::prelude::*;
+#![doc = include_str!("lapin/doctest.rs")]
+//! ```
+//!
+//! Guide: <https://s00d.github.io/vld/integrations/messaging/lapin>
 
-use super::compat::LapinConfirmation;
-use super::lapin;
+pub use vld;
+
 use std::fmt;
 use std::ops::{Deref, DerefMut};
 
@@ -79,7 +102,7 @@ impl LapinChannel {
         options: lapin::options::BasicPublishOptions,
         properties: lapin::BasicProperties,
         value: &V,
-    ) -> Result<LapinConfirmation, VldLapinError>
+    ) -> Result<lapin::Confirmation, VldLapinError>
     where
         V: serde::Serialize + vld::schema::VldParse,
     {

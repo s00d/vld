@@ -1,7 +1,7 @@
 //! Story of the column wrappers, `Validated` and the error type that every
 //! database module generates from the crate-internal `db` macros, told
 //! through `vld_data::surrealdb` (always compiled, no driver): the same
-//! macro expansion as in `sqlx08`, `diesel`, `sea2`, …
+//! macro expansion as in `sqlx`, `diesel`, `sea_orm`, …
 
 use serde_json::json;
 use vld::schema::VldParse;

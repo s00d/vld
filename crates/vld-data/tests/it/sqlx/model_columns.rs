@@ -7,10 +7,10 @@
 //! INT4 / SMALLINT, DOUBLE / REAL, TEXT, BOOLEAN) and must decode back equal.
 
 use super::common::*;
-use super::sqlx::{self, Row, SqlitePool};
 use super::vld_sqlx::prelude::*;
 use proptest::prelude::*;
 use proptest::test_runner::{Config, TestRunner};
+use sqlx::{self, Row, SqlitePool};
 
 vld::schema! {
     #[derive(Debug)]

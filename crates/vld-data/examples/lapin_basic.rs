@@ -1,10 +1,9 @@
 //! Real RabbitMQ/Lapin example for `LapinChannel`.
 //!
 //! Run:
-//! cargo run -p vld-data --example lapin_basic --features lapin-4
+//! cargo run -p vld-data --example lapin_basic --features lapin
 
-use lapin4 as lapin;
-use vld_data::lapin4::prelude::*;
+use vld_data::lapin::prelude::*;
 
 vld::schema! {
     #[derive(Debug, serde::Serialize)]

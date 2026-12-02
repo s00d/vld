@@ -3,8 +3,8 @@
 //! serde.
 
 use super::common::*;
-use super::sqlx::{self, Row};
 use super::vld_sqlx::prelude::*;
+use sqlx::{self, Row};
 use std::collections::HashSet;
 
 /// Given an email column wrapper,

@@ -1,8 +1,65 @@
-//! The SeaORM integration, written once against `super::sea_orm` and
-//! compiled by `sea1.rs` / `sea2.rs`; what differs between the majors is in
-//! their `compat` modules.
+//! # `vld_data::sea_orm` — SeaORM integration for `vld`
+//!
+//! Validate [`ActiveModel`](sea_orm::ActiveModelTrait) fields against a
+//! [`vld`] schema **before** `insert()` / `update()` reaches the database:
+//!
+//! - [`validate_active`] — turns the `Set` / `Unchanged` values into a JSON
+//!   object (`NotSet` fields are omitted) and runs the schema;
+//! - [`validate_model`] / [`validate_json`] — any `Serialize` value (an input
+//!   DTO, a `Model`) or raw JSON;
+//! - [`before_save`] / [`impl_vld_before_save!`] — validation inside
+//!   [`ActiveModelBehavior::before_save`](sea_orm::ActiveModelBehavior::before_save).
+//!
+//! Feature `sea-orm` (SeaORM 2, re-exported as [`sea_orm`]; SeaORM 1 was
+//! supported up to vld 0.9.x). `with-json`,
+//! `with-chrono`, `with-time`, `with-uuid`, `with-rust_decimal`,
+//! `with-bigdecimal`, `postgres-array` map those column types to JSON
+//! (without them such columns are validated as `null`).
+//!
+//! ```
+//! use vld_data::sea_orm::prelude::*;
+#![doc = include_str!("sea_orm/doctest.rs")]
+//! ```
+//!
+//! With an entity:
+//!
+//! ```rust,ignore
+//! vld_data::sea_orm::validate_active::<UserInput, _>(&active_model)?;
+//! // or, in the entity module, on every insert / update:
+//! vld_data::sea_orm::impl_vld_before_save!(ActiveModel, super::UserInput);
+//! ```
+//!
+//! Guide: <https://s00d.github.io/vld/integrations/database/sea-orm>
 
-use super::sea_orm;
+/// The SeaORM crate this module is built on.
+pub use ::sea_orm;
+
+pub use vld;
+
+/// Implements [`ActiveModelBehavior`](sea_orm::ActiveModelBehavior) with
+/// automatic vld validation in `before_save`.
+///
+/// ```rust,ignore
+/// // In your entity module:
+/// vld_data::sea_orm::impl_vld_before_save!(ActiveModel, UserInput);
+/// // Different schemas for insert and update:
+/// vld_data::sea_orm::impl_vld_before_save!(ActiveModel, insert: NewUser, update: UserPatch);
+/// ```
+///
+/// This expands to an `ActiveModelBehavior` impl that calls
+/// [`validate_active`] before every insert/update.
+#[doc(inline)]
+pub use crate::__sea_impl_vld_before_save as impl_vld_before_save;
+
+/// Native enum columns (`Value::Enum`, sea-query 1) as their string value;
+/// `None`s and the variants without a vld-data feature as `null`.
+fn other_value_to_json(v: sea_orm::sea_query::Value) -> serde_json::Value {
+    use sea_orm::sea_query::{OptionEnum, Value as SV};
+    match v {
+        SV::Enum(OptionEnum::Some(e)) => serde_json::Value::String(e.value.to_string()),
+        _ => serde_json::Value::Null,
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Error type
@@ -128,14 +185,14 @@ fn sea_value_to_json(v: sea_orm::Value) -> serde_json::Value {
         SV::BigDecimal(Some(d)) => J::String(d.to_string()),
         // Major-specific variants (sea-orm 2 native enums), `None`s and
         // types without a vld-data feature.
-        other => super::compat::other_value_to_json(other),
+        other => other_value_to_json(other),
     }
 }
 
 /// ISO 8601 strings for `time` values (the same shapes as the chrono ones).
 #[cfg(feature = "with-time")]
 mod time_fmt {
-    use super::sea_orm::prelude::{TimeDate, TimeDateTime, TimeDateTimeWithTimeZone, TimeTime};
+    use sea_orm::prelude::{TimeDate, TimeDateTime, TimeDateTimeWithTimeZone, TimeTime};
     use std::borrow::Borrow;
 
     pub(crate) fn date(d: &impl Borrow<TimeDate>) -> String {

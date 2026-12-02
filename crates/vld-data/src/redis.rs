@@ -1,8 +1,54 @@
-//! The redis integration, written once against `super::redis` and compiled
-//! by `redis0.rs` / `redis1.rs` (the two majors share one API here, so there
-//! is no `compat` module).
+//! # `vld_data::redis` — Redis integration for `vld`
+//!
+//! Wrap a connection in a validating wrapper:
+//!
+//! - [`RedisConn::new(conn)`](RedisConn::new) — sync connections (`redis::ConnectionLike`)
+//! - `AsyncRedisConn::new(conn)` — async connections (`redis::aio::ConnectionLike`,
+//!   feature `redis-aio`, which needs a redis runtime feature: `redis-aio-tokio`
+//!   enables redis' tokio runtime, or enable one on your own `redis` dependency)
+//!
+//! The wrapper does JSON encode/validate on write and decode/validate on read for:
+//!
+//! - `set/get`
+//! - `mset/mget`
+//! - `hset/hget`
+//! - `lpush/rpush/lpop/rpop`
+//! - `sadd/smembers`
+//! - `zadd/zrange`
+//! - `publish`
+//!
+//! Values written are `Serialize + VldParse` (a `vld::schema!` struct with
+//! `#[derive(serde::Serialize)]`); values read are parsed with `VldParse`.
+//!
+//! Feature `redis` (redis 1, re-exported as [`redis`]; redis 0.x was
+//! supported up to vld 0.9.x).
+//!
+//! ```no_run
+//! use vld_data::redis::prelude::*;
+//! use vld_data::redis::redis;
+#![doc = include_str!("redis/doctest.rs")]
+//! ```
+//!
+//! Guide: <https://s00d.github.io/vld/integrations/messaging/redis>
+//!
+//! ## Shadowing of native methods
+//!
+//! The wrapper derefs to the inner connection, so native methods without a
+//! validating counterpart (`del`, `expire`, `incr`, …) are called as usual.
+//! **The methods listed above shadow the `redis::Commands` /
+//! `redis::AsyncCommands` methods of the same name**: `conn.get(k)` always
+//! means the validating JSON `get`. To call the native one, go through the trait
+//! on the inner connection:
+//!
+//! ```ignore
+//! let raw: Option<String> = redis::Commands::get(&mut *conn, "key")?;
+//! ```
 
-use super::redis;
+/// The redis crate this module is built on.
+pub use ::redis;
+
+pub use vld;
+
 use std::fmt;
 use std::ops::{Deref, DerefMut};
 

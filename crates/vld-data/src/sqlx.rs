@@ -1,9 +1,28 @@
-//! The SQLx integration, written once against `super::sqlx` and compiled by
-//! `sqlx08.rs` / `sqlx09.rs`; what differs between the majors is in their
-//! `compat` modules.
+//! # `vld_data::sqlx` — SQLx integration for `vld`
+//!
+//! Validate values against a [`vld`] schema before writing them with SQLx
+//! ([`validate_insert`], [`Validated`]) or after loading them
+//! ([`validate_row`], [`validate_rows`]), and bind validated column wrappers
+//! ([`VldText`], [`VldInt`], [`VldFloat`], [`VldBool`]) that implement
+//! `sqlx::Type`, `Encode` and `Decode`.
+//!
+//! Feature `sqlx` (SQLx 0.9) plus the backends you use: `sqlite`,
+//! `postgres`, `mysql`. SQLx 0.8 was supported up to vld 0.9.x.
+//!
+//! ```
+//! use vld_data::sqlx::prelude::*;
+#![doc = include_str!("sqlx/doctest.rs")]
+//! ```
+//!
+//! Decoding does not re-validate (data from the database is trusted); call
+//! [`validate_row`] to re-check loaded rows.
+//!
+//! Guide: <https://s00d.github.io/vld/integrations/database/sqlx>
 
-use super::compat::SqlxArgBuf;
-use super::sqlx;
+pub use vld;
+
+/// The encode buffer type of `DB`.
+type SqlxArgBuf<'q, DB> = <DB as sqlx::Database>::ArgumentBuffer;
 
 // ========================= Error / Validated / wrappers ======================
 

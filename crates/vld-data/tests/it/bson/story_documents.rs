@@ -1,9 +1,9 @@
 //! Stories: a MongoDB document checked before `insert_one` and after
 //! `find_one`, as the schema sees it (relaxed Extended JSON).
 
-use super::bson::{self, DateTime, Document, doc, oid::ObjectId};
 use super::vld_bson::prelude::*;
 use crate::issues::{of, pairs};
+use bson::{self, DateTime, Document, doc, oid::ObjectId};
 
 vld::schema! {
     #[derive(Debug)]

@@ -1,5 +1,5 @@
-//! Shared building blocks for the database modules (`sqlx08` / `sqlx09`,
-//! `diesel`, `sea1` / `sea2`, `surrealdb`).
+//! Shared building blocks for the database modules (`sqlx`,
+//! `diesel`, `sea_orm`, `surrealdb`).
 //!
 //! The types themselves are generated *inside* each module by the macros
 //! below, so every module has its own error type and column wrappers and can

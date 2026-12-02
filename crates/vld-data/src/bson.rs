@@ -1,9 +1,37 @@
-//! The bson integration, written once against `super::bson` and compiled by
-//! `bson2.rs` / `bson3.rs`; the function names that differ between the
-//! majors are in their `compat` modules.
+//! # `vld_data::bson` — MongoDB documents (bson) for `vld`
+//!
+//! Validate BSON documents against a `vld` schema before they are written
+//! (`to_document`) and after they are read (`validate_document`,
+//! `from_document`, `validate_documents`). Works with the `mongodb`
+//! driver or anything else that speaks
+//! `bson::Document`; this module depends on `bson` only.
+//!
+//! Schemas see a document as **relaxed Extended JSON**
+//! (`Bson::into_relaxed_extjson`): strings, booleans, `Int32` / `Int64`
+//! and finite doubles are plain JSON values, while
+//!
+//! - an `ObjectId` is `{"$oid": "<24 hex chars>"}`,
+//! - a `DateTime` (years 1970–9999) is `{"$date": "<ISO 8601>"}` (outside
+//!   that range `{"$date": {"$numberLong": "<ms>"}}`),
+//! - `Decimal128`, `Binary`, NaN / ±inf doubles, … use their `$`-keyed forms.
+//!
+//! Map such a field to a nested schema with an `as "$oid"` / `as "$date"`
+//! key (`vld::string().len(24)`, `vld::string().iso_datetime()`), as below.
+//!
+//! Feature `bson`, matching your `bson` 3 dependency (bson 2 was supported
+//! up to vld 0.9.x).
+//!
+//! ```rust
+//! use vld_data::bson::prelude::*;
+#![doc = include_str!("bson/doctest.rs")]
+//! ```
+//!
+//! Guide: <https://s00d.github.io/vld/integrations/database/mongodb>
 
-use super::bson::{Bson, Document};
-use super::compat;
+use ::bson::{Bson, Document};
+
+pub use vld;
+
 use std::fmt;
 
 /// The relaxed Extended JSON of `doc`: what the schemas see.
@@ -47,7 +75,9 @@ where
     S: vld::schema::VldParse,
     T: serde::Serialize,
 {
-    let doc = compat::to_document(value).map_err(VldBsonError::Serialization)?;
+    let doc = bson::serialize_to_document(value)
+        .map_err(|e| e.to_string())
+        .map_err(VldBsonError::Serialization)?;
     validate_document::<S>(&doc)?;
     Ok(doc)
 }
@@ -60,7 +90,9 @@ where
     T: serde::de::DeserializeOwned,
 {
     validate_document::<S>(&doc)?;
-    compat::from_document(doc).map_err(VldBsonError::Deserialization)
+    bson::deserialize_from_document(doc)
+        .map_err(|e| e.to_string())
+        .map_err(VldBsonError::Deserialization)
 }
 
 /// Error type of the bson module.

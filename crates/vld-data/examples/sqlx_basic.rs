@@ -1,11 +1,9 @@
-//! Basic example of using `vld_data::sqlx09` for validation before insert.
+//! Basic example of using `vld_data::sqlx` for validation before insert.
 //!
-//! Run: cargo run -p vld-data --example sqlx_basic --features sqlx-0_9,sqlite
-
-use sqlx09 as sqlx;
+//! Run: cargo run -p vld-data --example sqlx_basic --features sqlx,sqlite
 
 use sqlx::{Row, SqlitePool};
-use vld_data::sqlx09::prelude::*;
+use vld_data::sqlx::prelude::*;
 
 vld::schema! {
     #[derive(Debug)]

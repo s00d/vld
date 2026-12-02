@@ -1,12 +1,12 @@
-//! Example: validate ActiveModel before insert/update with `vld_data::sea2`.
+//! Example: validate ActiveModel before insert/update with `vld_data::sea_orm`.
 //!
-//! Run: cargo run -p vld-data --example sea_basic --features sea-orm-2
+//! Run: cargo run -p vld-data --example sea_basic --features sea-orm
 //!
 //! This example does NOT connect to a database — it demonstrates the
 //! validation flow only.
 
-use vld_data::sea2::prelude::*;
-use vld_data::sea2::sea_orm::Set;
+use vld_data::sea_orm::prelude::*;
+use vld_data::sea_orm::sea_orm::Set;
 
 // ---------------------------------------------------------------------------
 // 1. Define the vld validation schema
@@ -26,7 +26,7 @@ vld::schema! {
 
 mod user {
     use sea_orm::entity::prelude::*;
-    use vld_data::sea2::sea_orm;
+    use vld_data::sea_orm::sea_orm;
 
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
     #[sea_orm(table_name = "users")]
@@ -44,7 +44,7 @@ mod user {
     impl ActiveModelBehavior for ActiveModel {}
 
     // Option B: automatic validation via macro (uncomment to use):
-    // vld_data::sea2::impl_vld_before_save!(ActiveModel, super::UserInput);
+    // vld_data::sea_orm::impl_vld_before_save!(ActiveModel, super::UserInput);
 }
 
 // ---------------------------------------------------------------------------
@@ -63,7 +63,7 @@ fn main() {
 
     println!(
         "ActiveModel JSON: {}",
-        vld_data::sea2::active_model_to_json(&am)
+        vld_data::sea_orm::active_model_to_json(&am)
     );
 
     match validate_active::<UserInput, _>(&am) {
@@ -80,7 +80,7 @@ fn main() {
 
     println!(
         "\nInvalid ActiveModel JSON: {}",
-        vld_data::sea2::active_model_to_json(&bad)
+        vld_data::sea_orm::active_model_to_json(&bad)
     );
 
     match validate_active::<UserInput, _>(&bad) {
@@ -113,7 +113,7 @@ fn main() {
         email: Set("charlie@test.com".to_owned()),
     };
 
-    match vld_data::sea2::before_save::<UserInput, _>(&am3) {
+    match vld_data::sea_orm::before_save::<UserInput, _>(&am3) {
         Ok(()) => println!("before_save: OK, ready to insert"),
         Err(e) => println!("before_save: BLOCKED — {}", e),
     }
