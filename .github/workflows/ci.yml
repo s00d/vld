@@ -3,7 +3,7 @@ name: CI
 # Every step is a `just` recipe (see justfile), so CI and local runs are the same commands.
 # Push / PR: clippy and tests per crate group on Linux, all tests on macOS and on
 # Windows (one job each), and the `misc` checks. By hand (Actions -> CI -> Run workflow):
-# with an empty version, MSRV toolchains, minimal versions, vld feature pairs, latest
+# with an empty version, MSRV toolchains, vld feature pairs, latest
 # stable clippy; with a version, the release (bump, tag, crates.io, GitHub release).
 
 on:
@@ -148,7 +148,6 @@ jobs:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
       - run: |
           for tc in 1.90 1.94 1.96 1.97 1.97.1; do rustup toolchain install "${tc}" --profile minimal; done
-          rustup toolchain install nightly --profile minimal
           rustup toolchain install stable --profile minimal --component clippy
       - uses: taiki-e/install-action@v2
         with:
@@ -157,10 +156,6 @@ jobs:
       - run: just msrv
       - if: ${{ !cancelled() }}
         run: just powerset
-      - name: just minimal (non-blocking)
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: just minimal
       - name: clippy on latest stable (non-blocking)
         if: ${{ !cancelled() }}
         continue-on-error: true

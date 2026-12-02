@@ -14,11 +14,9 @@ groups := "core web openapi data app"
 app_all := "config-rs,figment,clap,env,dotenv"
 i18n_langs_but_fr := "i18n-ar,i18n-bg,i18n-cs,i18n-da,i18n-el,i18n-fi,i18n-he,i18n-hi,i18n-hu,i18n-id,i18n-it,i18n-ja,i18n-ko,i18n-nb,i18n-nl,i18n-pl,i18n-pt,i18n-ro,i18n-sv,i18n-th,i18n-tr,i18n-uk,i18n-vi,i18n-zh"
 vld_all := "regex,derive,openapi,diff,llm,chrono,jiff,time,decimal,geo,net,file,file-advanced,string-advanced,crypto,ts,fake,unicode,password-strength,i18n-all"
-# vld-data for semver-checks: every feature but lapin-2 (see `semver`)
-data_semver := "sqlx-0_8,sqlx-0_9,diesel,postgres,mysql,sqlite,sea-orm-1,sea-orm-2,with-json,with-chrono,with-uuid,with-rust_decimal,with-bigdecimal,with-time,postgres-array,redis-0,redis-1,redis-aio,redis-aio-tokio,lapin-3,lapin-4,bson-2,bson-3,tokio-postgres,rumqttc,nats,clickhouse,centrifuge,socketio,csv"
 # vld-data without the postgres / mysql backends (diesel links libpq / libmysqlclient,
 # which only the Linux CI image has): what `test-group data` runs on macOS / Windows.
-data_portable := "sqlx-0_8,sqlx-0_9,diesel,sqlite,sea-orm-1,sea-orm-2,with-json,with-chrono,with-uuid,with-rust_decimal,with-bigdecimal,with-time,postgres-array,redis-0,redis-1,redis-aio-tokio,lapin-2,lapin-3,lapin-4,bson-2,bson-3,tokio-postgres,rumqttc,nats,clickhouse,centrifuge,socketio,csv"
+data_portable := "sqlx,diesel,sqlite,sea-orm,with-json,with-chrono,with-uuid,with-rust_decimal,with-bigdecimal,with-time,postgres-array,redis,redis-aio-tokio,lapin,bson,tokio-postgres,rumqttc,nats,clickhouse,centrifuge,socketio,csv"
 
 [private]
 default:
@@ -129,45 +127,16 @@ msrv:
     }
     probe 1.90 vld "{{ vld_all }}"
     probe 1.90 vld-derive
-    probe 1.90 vld-web axum,axum-ws,actix,poem,rocket,warp,tower,tonic,tungstenite,lambda,async-graphql,ntex-3,rmcp
+    probe 1.90 vld-web axum,axum-ws,actix,poem,rocket,warp,tower,tonic,tungstenite,lambda,async-graphql,rmcp
     probe 1.94 vld-web salvo
     probe 1.96 vld-web rama
-    probe 1.97 vld-web ntex-4,ntex-compress
+    probe 1.97 vld-web ntex,ntex-compress
     probe 1.97.1 vld-web rig
-    probe 1.90 vld-openapi utoipa-5,utoipa-6,schemars-0,schemars-1,poem-openapi
-    probe 1.90 vld-data "sqlx-0_8,diesel,sqlite,sea-orm-1,with-json,with-chrono,with-uuid,with-rust_decimal,with-bigdecimal,with-time,postgres-array,redis-0,redis-1,redis-aio-tokio,lapin-2,lapin-3,lapin-4,bson-2,bson-3,tokio-postgres,rumqttc,centrifuge,csv,nats,clickhouse"
-    probe 1.94 vld-data "sqlx-0_9,postgres,mysql,sqlite"
-    probe 1.94 vld-data "sea-orm-2,with-json,with-chrono,with-uuid,with-rust_decimal,with-bigdecimal,with-time,postgres-array"
+    probe 1.90 vld-openapi utoipa,schemars,poem-openapi
+    probe 1.90 vld-data "diesel,sqlite,redis,redis-aio-tokio,lapin,bson,tokio-postgres,rumqttc,centrifuge,csv,nats,clickhouse"
+    probe 1.94 vld-data "sqlx,postgres,mysql,sqlite"
+    probe 1.94 vld-data "sea-orm,with-json,with-chrono,with-uuid,with-rust_decimal,with-bigdecimal,with-time,postgres-array"
     probe 1.90 vld-app "{{ app_all }}"
-
-# Lowest allowed versions of direct dependencies compile (nightly; crates with wide version ranges)
-minimal:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    # A scratch workspace with just these crates and no dev-dependencies: the whole
-    # workspace can't resolve at minimal versions (rama pins time =0.3.47).
-    members=(crates/vld crates/vld-derive crates/vld-web crates/vld-openapi crates/vld-data crates/vld-app)
-    scratch="$(mktemp -d)"; trap 'rm -rf "${scratch}"' EXIT
-    git ls-files -z | grep -zv '^fuzz/\|^docs/' | xargs -0 tar -cf - | tar -xf - -C "${scratch}"
-    list="$(printf '"%s", ' "${members[@]}")"
-    python3 - "${scratch}" "${list%, }" "${members[@]}" <<'PY'
-    import re, sys
-    root, members, crates = sys.argv[1], sys.argv[2], sys.argv[3:]
-    ws = f"{root}/Cargo.toml"
-    text = open(ws).read()
-    open(ws, "w").write(re.sub(r"^members = \[.*?^\]", f"members = [{members}]", text, count=1, flags=re.S | re.M))
-    for c in crates:
-        path = f"{root}/{c}/Cargo.toml"
-        text = open(path).read()
-        open(path, "w").write(re.sub(r"^\[dev-dependencies\].*?(?=^\[|\Z)", "", text, flags=re.S | re.M))
-    PY
-    m="${scratch}/Cargo.toml"
-    export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}/minimal"
-    cargo +nightly update -Z direct-minimal-versions --manifest-path "$m"
-    cargo +nightly check --locked --manifest-path "$m" -p vld-web --features warp,tonic
-    cargo +nightly check --locked --manifest-path "$m" -p vld-openapi --features schemars-0,schemars-1
-    cargo +nightly check --locked --manifest-path "$m" -p vld-app --features config-rs,figment
-    cargo +nightly check --locked --manifest-path "$m" -p vld-data --features redis-0,redis-1,redis-aio-tokio
 
 # Crates with no release on crates.io (none or a 0.0.0 placeholder) are skipped.
 # Public API changes vs crates.io match the version bump (all features)
@@ -182,12 +151,7 @@ semver:
         echo "semver: ${c} has no release on crates.io yet (${published:-none}), skipped"
         continue
       fi
-      features=(--all-features)
-      # lapin 2 -> async-io 1 -> rustix 0.37 (linux_raw backend), which reads the
-      # RUSTC_BOOTSTRAP that semver-checks sets as "nightly" and fails to build:
-      # vld_data::lapin2 is not checked. `--features` alone only adds to the default set.
-      [[ "${c}" == vld-data ]] && features=(--only-explicit-features --features "{{ data_semver }}")
-      cargo semver-checks -p "${c}" "${features[@]}"
+      cargo semver-checks -p "${c}" --all-features
     done
 
 # Per-feature builds leave one artifact set per feature behind; needs cargo-sweep.
