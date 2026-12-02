@@ -132,7 +132,7 @@ msrv:
     probe 1.96 vld-web rama
     probe 1.97 vld-web ntex,ntex-compress
     probe 1.97.1 vld-web rig
-    probe 1.90 vld-openapi utoipa,schemars,poem-openapi
+    probe 1.90 vld-openapi utoipa,schemars,aide,poem-openapi
     probe 1.90 vld-data "diesel,sqlite,redis,redis-aio-tokio,lapin,bson,tokio-postgres,rumqttc,centrifuge,csv,nats,clickhouse"
     probe 1.94 vld-data "sqlx,postgres,mysql,sqlite"
     probe 1.94 vld-data "sea-orm,with-json,with-chrono,with-uuid,with-rust_decimal,with-bigdecimal,with-time,postgres-array"

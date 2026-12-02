@@ -5,6 +5,8 @@ mod common;
 
 mod validator;
 
+#[cfg(feature = "aide")]
+mod aide;
 #[cfg(feature = "poem-openapi")]
 mod poem_openapi;
 #[cfg(feature = "schemars")]

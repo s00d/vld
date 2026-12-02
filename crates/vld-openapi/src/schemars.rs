@@ -13,10 +13,9 @@
 //! version-independent items of [`crate::validator`] are re-exported here.
 //!
 //! **aide**: aide generates OpenAPI from `schemars::JsonSchema`, so
-//! `impl_json_schema!` makes a vld type usable in `aide::axum::Json<T>` and
-//! friends (nested types land under aide's `#/components/schemas/`) for an
-//! aide on schemars 1 (aide 0.16; aide 0.15 builds on schemars 0.9, supported
-//! up to vld 0.9.x).
+//! `impl_json_schema!` makes a vld type usable in an aide router. Feature
+//! `aide` adds `vld_openapi::aide` with the matching aide 0.16 (alpha)
+//! re-exported; aide 0.15 (schemars 0.9) was supported up to vld 0.9.x.
 //!
 //! ```rust
 //! use vld_openapi::schemars::prelude::*;

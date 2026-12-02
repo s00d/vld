@@ -34,12 +34,13 @@ struct ApiDoc; // properties carry minLength, maxLength, format: email
 | Module | Feature | What it does |
 |---|---|---|
 | `utoipa` | `utoipa` | `impl_to_schema!`: utoipa 6 `ToSchema` / `IntoParams` from a vld type |
-| `schemars` | `schemars` | `impl_json_schema!` (vld → schemars 1 `JsonSchema`, also for aide on schemars 1) and `impl_vld_parse!` (schemars type → vld validation) |
+| `schemars` | `schemars` | `impl_json_schema!` (vld → schemars 1 `JsonSchema`) and `impl_vld_parse!` (schemars type → vld validation) |
+| `aide` | `aide` | aide 0.16 (alpha) re-exported with the schemars bridge: vld types in aide `ApiRouter` documents |
 | `poem_openapi` | `poem-openapi` | `impl_type!`: poem-openapi `Type` / `ParseFromJSON` from a vld type; `VldJson<T>` body answering 422 with every issue |
 | `validator` | always | validate JSON against a JSON Schema, inspect and combine schemas, `to_openapi3` |
 
 No feature is on by default; any set can be enabled together. utoipa 5 and
-schemars 0.9 (aide 0.15) were supported up to vld 0.9.x.
+schemars 0.9 (with aide 0.15) were supported up to vld 0.9.x.
 
 - Guide: <https://s00d.github.io/vld/integrations/openapi/utoipa>, <https://s00d.github.io/vld/integrations/openapi/schemars>, <https://s00d.github.io/vld/integrations/openapi/poem-openapi>
 - API: <https://docs.rs/vld-openapi>

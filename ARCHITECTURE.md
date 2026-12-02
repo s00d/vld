@@ -13,7 +13,7 @@ Six published crates, released together with one version:
 | `vld` | schemas, errors, JSON Schema, `schema!` / `impl_rules!`, form-style field errors; optional TypeScript / Zod / Valibot codegen (`ts`) and fake data (`fake`) | serde, serde_json, optional backends |
 | `vld-derive` | `#[derive(Validate)]` (a proc-macro must be its own crate) | syn, quote |
 | `vld-web` | HTTP extractors and error responses for every web framework, plus the shared HTTP logic | `vld`, the frameworks (optional) |
-| `vld-openapi` | utoipa, schemars (aide) and poem-openapi bridges, the JSON Schema validator | `vld/openapi`, utoipa / schemars (optional) |
+| `vld-openapi` | utoipa, schemars (aide) and poem-openapi bridges, the JSON Schema validator | `vld/openapi`, utoipa / schemars / aide (optional) |
 | `vld-data` | databases and message queues: sqlx, diesel, sea-orm, surrealdb, bson (MongoDB), tokio-postgres, clickhouse, redis, lapin, rumqttc (MQTT), async-nats, centrifuge-client, socketio-next (Socket.IO), CSV import (csv) | `vld`, the drivers (optional) |
 | `vld-app` | application edges: config files (config-rs, figment), clap, tauri | `vld`, the libraries (optional) |
 
@@ -74,7 +74,7 @@ a crate are not exported.
 | `vld-axum`, `vld-actix`, `vld-poem`, `vld-rocket`, `vld-salvo`, `vld-warp`, `vld-rama`, `vld-tower`, `vld-tonic` | `vld_web::<name>` | `<name>` |
 | `vld-ntex` | `vld_web::ntex` | `ntex`, `ntex-compress` |
 | `vld-utoipa` | `vld_openapi::utoipa` | `utoipa` |
-| `vld-schemars`, `vld-aide` | `vld_openapi::schemars` (also for aide); the validator is `vld_openapi::validator` (always on) | `schemars` |
+| `vld-schemars`, `vld-aide` | `vld_openapi::schemars`, `vld_openapi::aide`; the validator is `vld_openapi::validator` (always on) | `schemars`, `aide` |
 | `vld-ts` | `vld::ts` | `vld/ts` |
 | `vld-fake` | `vld::fake` | `vld/fake` |
 | `vld-sqlx` | `vld_data::sqlx` | `sqlx` + `postgres` / `mysql` / `sqlite` |
