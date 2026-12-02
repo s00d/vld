@@ -151,6 +151,7 @@
   "vld.invalid_string.not_regex": "המחרוזת לא יכולה להתאים לתבנית",
   "vld.invalid_string.password_letter": "הסיסמה חייבת להכיל אות",
   "vld.excluded_value": "הערך לא יכול להיות אחד מהבאים: {options}",
+  "vld.excluded_value.hidden": "הערך אינו מותר",
   "vld.invalid_format": "{format} לא תקין",
   "vld.invalid_format.decimal": "ערך עשרוני לא תקין",
   "vld.invalid_format.ip_network": "רשת IP/CIDR לא תקינה",

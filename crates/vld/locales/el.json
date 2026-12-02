@@ -151,6 +151,7 @@
   "vld.invalid_string.not_regex": "Η συμβολοσειρά δεν πρέπει να ταιριάζει με το μοτίβο",
   "vld.invalid_string.password_letter": "Ο κωδικός πρόσβασης πρέπει να περιέχει ένα γράμμα",
   "vld.excluded_value": "Η τιμή δεν πρέπει να είναι μία από: {options}",
+  "vld.excluded_value.hidden": "Η τιμή δεν επιτρέπεται",
   "vld.invalid_format": "Μη έγκυρο {format}",
   "vld.invalid_format.decimal": "Μη έγκυρη δεκαδική τιμή",
   "vld.invalid_format.ip_network": "Μη έγκυρο δίκτυο IP/CIDR",

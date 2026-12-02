@@ -151,6 +151,7 @@
   "vld.invalid_string.not_regex": "Низът не трябва да съответства на шаблона",
   "vld.invalid_string.password_letter": "Паролата трябва да съдържа буква",
   "vld.excluded_value": "Стойността не трябва да е една от: {options}",
+  "vld.excluded_value.hidden": "Стойността не е разрешена",
   "vld.invalid_format": "Невалиден формат ({format})",
   "vld.invalid_format.decimal": "Невалидна десетична стойност",
   "vld.invalid_format.ip_network": "Невалидна IP мрежа/CIDR",

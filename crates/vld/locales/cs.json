@@ -151,6 +151,7 @@
   "vld.invalid_string.not_regex": "Řetězec nesmí odpovídat vzoru",
   "vld.invalid_string.password_letter": "Heslo musí obsahovat písmeno",
   "vld.excluded_value": "Hodnota nesmí být žádná z: {options}",
+  "vld.excluded_value.hidden": "Hodnota není povolena",
   "vld.invalid_format": "Neplatný formát ({format})",
   "vld.invalid_format.decimal": "Neplatné desetinné číslo",
   "vld.invalid_format.ip_network": "Neplatná síť IP/CIDR",

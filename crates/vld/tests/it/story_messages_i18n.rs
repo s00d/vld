@@ -590,6 +590,7 @@ fn sample_codes() -> Vec<IssueCode> {
         ExcludedValue {
             options: vec!["a".into()],
         },
+        ExcludedValue { options: vec![] },
         MissingItem { value: json!("a") },
         Required {
             when: Condition::If {

@@ -151,6 +151,7 @@
   "vld.invalid_string.not_regex": "Ciąg znaków nie może pasować do wzorca",
   "vld.invalid_string.password_letter": "Hasło musi zawierać literę",
   "vld.excluded_value": "Wartość nie może być żadną z: {options}",
+  "vld.excluded_value.hidden": "Wartość jest niedozwolona",
   "vld.invalid_format": "Nieprawidłowy format ({format})",
   "vld.invalid_format.decimal": "Nieprawidłowa liczba dziesiętna",
   "vld.invalid_format.ip_network": "Nieprawidłowa sieć IP/CIDR",

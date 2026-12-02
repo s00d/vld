@@ -151,6 +151,7 @@
   "vld.invalid_string.not_regex": "La cadena no debe coincidir con el patrón",
   "vld.invalid_string.password_letter": "La contraseña debe contener una letra",
   "vld.excluded_value": "El valor no debe ser uno de: {options}",
+  "vld.excluded_value.hidden": "El valor no está permitido",
   "vld.invalid_format": "Formato inválido ({format})",
   "vld.invalid_format.decimal": "Valor decimal inválido",
   "vld.invalid_format.ip_network": "Red IP/CIDR inválida",

@@ -151,6 +151,7 @@
   "vld.invalid_string.not_regex": "Zeichenkette darf nicht dem Muster entsprechen",
   "vld.invalid_string.password_letter": "Passwort muss einen Buchstaben enthalten",
   "vld.excluded_value": "Wert darf keiner von diesen sein: {options}",
+  "vld.excluded_value.hidden": "Wert ist nicht erlaubt",
   "vld.invalid_format": "Ungültiges Format ({format})",
   "vld.invalid_format.decimal": "Ungültiger Dezimalwert",
   "vld.invalid_format.ip_network": "Ungültiges IP-Netz/CIDR",

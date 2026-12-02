@@ -151,6 +151,7 @@
   "vld.invalid_string.not_regex": "สตริงต้องไม่ตรงกับรูปแบบ",
   "vld.invalid_string.password_letter": "รหัสผ่านต้องมีตัวอักษร",
   "vld.excluded_value": "ค่าต้องไม่เป็นค่าใดค่าหนึ่งต่อไปนี้: {options}",
+  "vld.excluded_value.hidden": "ไม่อนุญาตให้ใช้ค่านี้",
   "vld.invalid_format": "{format} ไม่ถูกต้อง",
   "vld.invalid_format.decimal": "ค่าทศนิยมไม่ถูกต้อง",
   "vld.invalid_format.ip_network": "เครือข่าย IP/CIDR ไม่ถูกต้อง",

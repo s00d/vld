@@ -151,6 +151,7 @@
   "vld.invalid_string.not_regex": "يجب ألا يطابق النص النمط",
   "vld.invalid_string.password_letter": "يجب أن تحتوي كلمة المرور على حرف",
   "vld.excluded_value": "يجب ألا تكون القيمة واحدة من: {options}",
+  "vld.excluded_value.hidden": "القيمة غير مسموح بها",
   "vld.invalid_format": "{format} غير صالح",
   "vld.invalid_format.decimal": "قيمة عشرية غير صالحة",
   "vld.invalid_format.ip_network": "شبكة IP/CIDR غير صالحة",
