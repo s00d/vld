@@ -8,6 +8,7 @@
 //! | [`VldInput<T>`] | the request body (JSON, form, multipart text fields) validated by vld; last argument |
 //! | [`VldQuery<T>`] | the query string validated by vld; any position |
 //! | [`VldRequestExt::vld`] | the same as `VldInput` from a `Request` you already took |
+//! | [`VldRequestExt::vld_with`] | the same, plus Laravel `Rules` vld can't check (database `unique` / `exists`) |
 //! | [`VldRule`] | a vld schema as a Laravel field rule in `#[validate(..)]` / `Rule::custom` |
 //! | [`invalid_input`] | `VldError` → Laravel's `InvalidInput` (`?` → 422 / redirect back / Inertia errors) |
 //!
@@ -47,12 +48,13 @@
 //! Guide: <https://s00d.github.io/vld/integrations/web/laravel>
 
 use std::collections::HashMap;
+use std::future::Future;
 
 use ::laravel::axum::body::Body;
 use ::laravel::axum::extract::{FromRequest, FromRequestParts};
 use ::laravel::http::Request;
 use ::laravel::validation::{
-    Field, InputValue, InvalidInput, RuleError, ValidationError, ValidationRule,
+    Field, InputValue, InvalidInput, RuleError, Rules, ValidationError, ValidationRule,
 };
 use serde_json::{Map, Value};
 use vld::error::{PathSegment, VldError};
@@ -106,7 +108,17 @@ fn invalid_with(error: &VldError, keys: &Keys) -> InvalidInput {
 /// The dotted key of an issue path: an index under a list made from a form
 /// is printed as the key the form sent (`items.5.sku`).
 fn field_key(path: &[PathSegment], keys: &Keys) -> String {
-    let mut key = Vec::with_capacity(path.len());
+    let segments = field_segments(path, keys);
+    if segments.is_empty() {
+        "input".to_string()
+    } else {
+        segments.join(".")
+    }
+}
+
+/// The segments of [`field_key`]; empty for the root.
+fn field_segments(path: &[PathSegment], keys: &Keys) -> Vec<String> {
+    let mut segments = Vec::with_capacity(path.len());
     let mut position = String::new();
     for segment in path {
         let (shown, step) = match segment {
@@ -119,17 +131,13 @@ fn field_key(path: &[PathSegment], keys: &Keys) -> String {
                 i.to_string(),
             ),
         };
-        key.push(shown);
+        segments.push(shown);
         if !position.is_empty() {
             position.push('.');
         }
         position.push_str(&step);
     }
-    if key.is_empty() {
-        "input".to_string()
-    } else {
-        key.join(".")
-    }
+    segments
 }
 
 /// Text input (a form, a query string) as vld sees it: strings coerced by
@@ -257,31 +265,199 @@ pub trait VldRequestExt {
     /// [`ValidationError::Invalid`] when the input does not pass the schema,
     /// [`ValidationError::Failed`] when the body is malformed JSON.
     fn vld<T: VldParse>(&self) -> Result<T, ValidationError>;
+
+    /// Validate the body as [`vld`](Self::vld) does, then with Laravel's
+    /// `rules` on the same input: rules vld can't check, such as the
+    /// database rules `unique` / `exists` (Laravel's `database` feature).
+    ///
+    /// The rules run on the input as submitted (form fields as text, form
+    /// rows under their submitted keys), without the fields vld already
+    /// rejected, so a database rule never queries with a value that failed
+    /// the schema. Both error sets come back as one [`InvalidInput`]: vld's
+    /// messages first, then Laravel's, under the same dotted keys, without
+    /// duplicates. The rules run only on an object body that vld did not
+    /// reject as a whole.
+    ///
+    /// The rules run without the request ([`Rules::validate`]): rules that
+    /// read it, such as `unique(..).ignore_user()`, `ignore_route(..)` or
+    /// `current_password`, fail with a 500. Pass the id instead:
+    /// `.ignore(user.id)`.
+    ///
+    /// ```no_run
+    /// use laravel::validation::{DatabaseRules, Rule, Rules};
+    /// use vld_web::laravel::VldRequestExt;
+    /// # vld::schema! { pub struct NewUser { pub email: String => vld::string().email() } }
+    /// async fn store(request: laravel::http::Request) -> laravel::Result<String> {
+    ///     let rules = Rules::new().field("email", [Rule::unique_in::<String>("users", "email")]);
+    ///     let user: NewUser = request.vld_with(rules).await?;
+    ///     Ok(user.email)
+    /// }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`ValidationError::Invalid`] when the schema or a rule rejects the
+    /// input, [`ValidationError::Failed`] when the body is malformed JSON or a
+    /// rule could not run (database unavailable, a rule that needs the request).
+    fn vld_with<T: VldParse + Send>(
+        &self,
+        rules: Rules,
+    ) -> impl Future<Output = Result<T, ValidationError>> + Send;
 }
 
-impl VldRequestExt for Request {
-    fn vld<T: VldParse>(&self) -> Result<T, ValidationError> {
-        if is_json(self) {
-            let mut value = if self.content().is_some_and(|b| b.is_empty()) {
+/// The request's input as vld reads it.
+struct Input {
+    /// The input as submitted, Laravel's own fields removed.
+    raw: Value,
+    /// What vld validates: `raw`, or for text input its [`normalize`]d form.
+    value: Value,
+    /// Form list keys, for error keys.
+    keys: Keys,
+    /// Text input (a form): parsed with [`parse_coerced`].
+    text: bool,
+}
+
+impl Input {
+    fn read(request: &Request) -> Result<Self, ValidationError> {
+        if is_json(request) {
+            let mut raw = if request.content().is_some_and(|b| b.is_empty()) {
                 Value::Object(Map::new()) // as Laravel's `Valid`: an empty JSON body is `{}`
             } else {
-                self.json::<Value>().map_err(ValidationError::Failed)?
+                request.json::<Value>().map_err(ValidationError::Failed)?
             };
-            if let Value::Object(map) = &mut value {
+            if let Value::Object(map) = &mut raw {
                 for k in RESERVED {
                     map.remove(k);
                 }
             }
-            return T::vld_parse_value(&value)
-                .map_err(|e| ValidationError::Invalid(invalid_input(e)));
+            return Ok(Self {
+                value: raw.clone(),
+                raw,
+                keys: Keys::new(),
+                text: false,
+            });
         }
-        let mut map: Map<String, Value> = self.parse().map_err(ValidationError::Failed)?;
+        let mut map: Map<String, Value> = request.parse().map_err(ValidationError::Failed)?;
         for k in RESERVED {
             map.remove(k);
         }
+        let raw = Value::Object(map);
         let mut keys = Keys::new();
-        let value = normalize(Value::Object(map), "", &mut keys);
-        parse_coerced::<T>(&value).map_err(|e| ValidationError::Invalid(invalid_with(&e, &keys)))
+        let value = normalize(raw.clone(), "", &mut keys);
+        Ok(Self {
+            raw,
+            value,
+            keys,
+            text: true,
+        })
+    }
+
+    fn parse<T: VldParse>(&self) -> Result<T, VldError> {
+        if self.text {
+            parse_coerced::<T>(&self.value)
+        } else {
+            T::vld_parse_value(&self.value)
+        }
+    }
+}
+
+impl VldRequestExt for Request {
+    fn vld<T: VldParse>(&self) -> Result<T, ValidationError> {
+        let input = Input::read(self)?;
+        input
+            .parse::<T>()
+            .map_err(|e| ValidationError::Invalid(invalid_with(&e, &input.keys)))
+    }
+
+    async fn vld_with<T: VldParse + Send>(&self, rules: Rules) -> Result<T, ValidationError> {
+        let input = Input::read(self)?;
+        let parsed = input.parse::<T>();
+        let (mut errors, failed) = match &parsed {
+            Ok(_) => (InvalidInput::new(), Vec::new()),
+            Err(e) => (
+                invalid_with(e, &input.keys),
+                e.issues
+                    .iter()
+                    .map(|i| field_segments(&i.path, &input.keys))
+                    .collect::<Vec<_>>(),
+            ),
+        };
+        if let Value::Object(raw) = &input.raw
+            && !failed.iter().any(Vec::is_empty)
+        {
+            let mut checked = raw.clone();
+            for path in &failed {
+                remove_path(&mut checked, path);
+            }
+            let failed: Vec<String> = failed.iter().map(|p| p.join(".")).collect();
+            match rules.validate(&checked).await {
+                Ok(()) => {}
+                Err(ValidationError::Invalid(laravel)) => {
+                    for (key, messages) in laravel.errors() {
+                        if failed.iter().any(|f| under(key, f)) {
+                            continue;
+                        }
+                        for message in messages {
+                            let seen = errors
+                                .errors()
+                                .get(key)
+                                .is_some_and(|m| m.contains(message));
+                            if !seen {
+                                errors.add(key.clone(), message.clone());
+                            }
+                        }
+                    }
+                }
+                Err(failed) => return Err(failed),
+            }
+        }
+        match parsed {
+            Ok(value) if errors.is_empty() => Ok(value),
+            _ => Err(ValidationError::Invalid(errors)),
+        }
+    }
+}
+
+/// `key` is `field` or inside it (`items.0` is inside `items`).
+fn under(key: &str, field: &str) -> bool {
+    key.strip_prefix(field)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+}
+
+/// Take the value at `path` out of `map` (a list item becomes `null`, so
+/// the other items keep their positions).
+fn remove_path(map: &mut Map<String, Value>, path: &[String]) {
+    let Some((last, parents)) = path.split_last() else {
+        return;
+    };
+    let Some((first, rest)) = parents.split_first() else {
+        map.remove(last);
+        return;
+    };
+    let Some(mut node) = map.get_mut(first) else {
+        return;
+    };
+    for step in rest {
+        let next = match node {
+            Value::Object(m) => m.get_mut(step),
+            Value::Array(a) => step.parse::<usize>().ok().and_then(|i| a.get_mut(i)),
+            _ => None,
+        };
+        let Some(next) = next else {
+            return;
+        };
+        node = next;
+    }
+    match node {
+        Value::Object(m) => {
+            m.remove(last);
+        }
+        Value::Array(a) => {
+            if let Some(v) = last.parse::<usize>().ok().and_then(|i| a.get_mut(i)) {
+                *v = Value::Null;
+            }
+        }
+        _ => {}
     }
 }
 

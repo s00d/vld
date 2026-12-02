@@ -6,6 +6,7 @@
 mod conformance;
 mod corpus_paths;
 mod story_api;
+mod story_db;
 mod story_form;
 mod story_query;
 mod story_rule;

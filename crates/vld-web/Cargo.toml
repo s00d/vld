@@ -100,6 +100,8 @@ tokio-tungstenite = "0.29"
 futures-util = { version = "0.3.28", default-features = false, features = ["sink"] }
 # rmcp: an in-process MCP client and server over a duplex pipe
 rmcp = { version = "3.11", default-features = false, features = ["server", "client", "macros"] }
+# laravel database rules (`unique` / `exists`) against an in-memory SQLite
+laravel-rust = { version = "0.1.4", default-features = false, features = ["database-sqlite"] }
 
 [[example]]
 name = "axum_basic"
