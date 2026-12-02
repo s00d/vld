@@ -618,6 +618,33 @@ fn node_cases() -> Vec<Case> {
                 json!({"shipping": {"country": "DE"}, "billing": {"country": "DE"}}),
                 json!({"shipping": {"country": "DE"}, "billing": "DE"}),
                 json!({"shipping": {"country": ""}}),
+                json!({"max": "10.50", "min": "10.49"}),
+                json!({"max": "1e3", "min": 999}),
+                json!({"max": " 2 ", "min": "007"}),
+                json!({"max": "0x1A", "min": 1}),
+                json!({"a": "1.0", "b": 1}),
+                json!({"a": "1e3", "b": 1000}),
+                json!({"a": true, "b": "true"}),
+                json!({"a": true, "b": 1}),
+                json!({"a": [1, {"x": "2"}], "b": ["1", {"x": 2}]}),
+                json!({"a": {"x": 1}, "b": {"x": 1, "y": null}}),
+            ],
+        ),
+        rules_case(
+            vld::object_rules()
+                .required_if("a", "b", ["true", "7.50"])
+                .present_with("c", ["d"])
+                .missing_with_all("e", ["b", "d"]),
+            vec![
+                json!({}),
+                json!({"b": true}),
+                json!({"b": "on"}),
+                json!({"b": 7.5}),
+                json!({"b": "7.5"}),
+                json!({"d": null}),
+                json!({"d": "", "c": null}),
+                json!({"b": null, "d": null, "e": 1}),
+                json!({"b": false, "d": [], "c": 0}),
             ],
         ),
         case(

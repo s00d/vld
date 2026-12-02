@@ -151,6 +151,7 @@
   "vld.invalid_string.not_regex": "Рядок не повинен відповідати шаблону",
   "vld.invalid_string.password_letter": "Пароль має містити літеру",
   "vld.excluded_value": "Значення не повинно бути одним із: {options}",
+  "vld.excluded_value.hidden": "Значення не допускається",
   "vld.invalid_format": "Некоректний формат ({format})",
   "vld.invalid_format.decimal": "Некоректне десяткове число",
   "vld.invalid_format.ip_network": "Некоректна IP-мережа/CIDR",

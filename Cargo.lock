@@ -2250,9 +2250,9 @@ dependencies = [
 
 [[package]]
 name = "cookie"
-version = "0.18.2"
+version = "0.18.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1a373e3602691c3cdea496d2f0ee5935151e6168fe87739483c463db1b2f2f87"
+checksum = "d55f2d6c30eeec7d5c6f98bd4395d4abb1895629eab97ee6522d340623615f8a"
 dependencies = [
  "aes-gcm 0.10.3",
  "base64 0.22.1",
@@ -8947,7 +8947,7 @@ version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e87495dd15914c130bd1f90bba3c53f2b32535fc3b0203bf7a885c1259d973a3"
 dependencies = [
- "cookie 0.18.2",
+ "cookie 0.18.3",
  "either",
  "futures",
  "h2 0.4.20",
@@ -9327,7 +9327,7 @@ dependencies = [
  "bytes",
  "chardetng",
  "content_inspector",
- "cookie 0.18.2",
+ "cookie 0.18.3",
  "encoding_rs",
  "enumflags2",
  "flate2",

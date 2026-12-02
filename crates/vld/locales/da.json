@@ -151,6 +151,7 @@
   "vld.invalid_string.not_regex": "Strengen må ikke matche mønsteret",
   "vld.invalid_string.password_letter": "Adgangskoden skal indeholde et bogstav",
   "vld.excluded_value": "Værdien må ikke være en af: {options}",
+  "vld.excluded_value.hidden": "Værdien er ikke tilladt",
   "vld.invalid_format": "Ugyldigt format ({format})",
   "vld.invalid_format.decimal": "Ugyldig decimalværdi",
   "vld.invalid_format.ip_network": "Ugyldigt IP-netværk/CIDR",

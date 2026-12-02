@@ -151,6 +151,7 @@
   "vld.invalid_string.not_regex": "Строка не должна соответствовать шаблону",
   "vld.invalid_string.password_letter": "Пароль должен содержать букву",
   "vld.excluded_value": "Значение не должно быть одним из: {options}",
+  "vld.excluded_value.hidden": "Значение не допускается",
   "vld.invalid_format": "Некорректный формат ({format})",
   "vld.invalid_format.decimal": "Некорректное десятичное число",
   "vld.invalid_format.ip_network": "Некорректная IP-сеть/CIDR",

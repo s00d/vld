@@ -745,7 +745,8 @@ vld::schema_validated! {
 /// instances validated and the JSON Schema emitted
 /// Then rule issues follow the field issues at the target's path; the
 /// confirmation key is accepted; `validate()` reads the serialize name of the
-/// renamed key and counts `None` (`null`) as absent; `validate_fields` /
+/// renamed key, counts `None` (`null`) as absent and skips the rules on the
+/// confirmation key, which an instance never has; `validate_fields` /
 /// `parse_lenient` put rule issues into the target's result (a new one for a
 /// key the struct does not have); the schema carries `x-rules` and a `{}`
 /// property for the confirmation key; the rules are built once per process.
@@ -769,8 +770,9 @@ fn struct_rules_in_schema_macro() {
     );
 
     // validate(): `None` serializes as `null`, which counts as absent; the
-    // renamed key is read under its serialize name. `confirmed` reads the
-    // serialized value too: a struct without the confirmation field fails it.
+    // renamed key is read under its serialize name. Rules naming
+    // `password_confirmation` (not a field) are skipped: `missing("admin")`
+    // passes with `admin: None`, `confirmed` and `required_with` do not run.
     let mut s = SignUp {
         country: "DE".into(),
         vat_id: None,
@@ -778,21 +780,14 @@ fn struct_rules_in_schema_macro() {
         password: "secret123".into(),
     };
     let err = SignUp::validate(&s).unwrap_err();
-    assert_eq!(
-        issues(&err),
-        iss(&[
-            (".vat_number", "required"),
-            (".password_confirmation", "required"),
-            (".password", "field_compare"),
-        ])
-    );
+    assert_eq!(issues(&err), iss(&[(".vat_number", "required")]));
     s.vat_id = Some("DE1".into());
+    assert!(SignUp::validate(&s).is_ok());
+    assert!(SignUp::is_valid(&s));
+    s.admin = Some(false);
     assert_eq!(
         issues(&SignUp::validate(&s).unwrap_err()),
-        iss(&[
-            (".password_confirmation", "required"),
-            (".password", "field_compare"),
-        ])
+        iss(&[(".admin", "must_be_missing")])
     );
 
     fn failed(fields: &[vld::object::FieldResult]) -> Vec<(&str, Vec<&str>)> {
@@ -852,5 +847,56 @@ fn struct_rules_in_schema_macro() {
     assert_eq!(
         SIGN_UP_RULE_BUILDS.load(std::sync::atomic::Ordering::SeqCst),
         1
+    );
+}
+
+vld::schema! {
+    #[derive(Debug, Default)]
+    #[vld(rules = vld::object_rules().confirmed("password").same("shipping.country", "country"))]
+    struct Checkout {
+        country: String => vld::string(),
+        password: String => vld::string().min(8),
+        shipping: serde_json::Value => vld::any(),
+    }
+}
+
+vld::impl_validate_fields!(Checkout {
+    country: String => vld::string(),
+    password: String => vld::string().min(8),
+    shipping: serde_json::Value => vld::any(),
+});
+
+/// Given a `schema!` struct with `#[vld(rules = …)]` and
+/// `impl_validate_fields!` on it,
+/// When a body is checked field by field and parsed leniently,
+/// Then the rules run there too, and each rule issue's path is relative to
+/// its field result like the field's own issues (`""` for `password`,
+/// `.country` for `shipping.country`).
+#[test]
+fn impl_validate_fields_runs_struct_rules_with_relative_paths() {
+    let body = json!({"country": "DE", "password": "short", "password_confirmation": "x",
+        "shipping": {"country": "FR"}});
+    let paths = |fields: &[vld::object::FieldResult]| -> Vec<(String, String, String)> {
+        fields
+            .iter()
+            .filter_map(|f| Some((f.name.clone(), f.result.as_ref().err()?)))
+            .flat_map(|(n, e)| {
+                e.issues
+                    .iter()
+                    .map(move |i| (n.clone(), i.path_string(), i.code.key().to_owned()))
+            })
+            .collect()
+    };
+    let want: Vec<(String, String, String)> = [
+        ("password", "", "too_small"),
+        ("password", "", "field_compare"),
+        ("shipping", ".country", "field_compare"),
+    ]
+    .map(|(a, b, c)| (a.to_owned(), b.to_owned(), c.to_owned()))
+    .into();
+    assert_eq!(paths(&Checkout::validate_fields(&body).unwrap()), want);
+    assert_eq!(
+        paths(Checkout::parse_lenient(&body).unwrap().fields()),
+        want
     );
 }

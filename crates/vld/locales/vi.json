@@ -151,6 +151,7 @@
   "vld.invalid_string.not_regex": "Chuỗi không được khớp với mẫu",
   "vld.invalid_string.password_letter": "Mật khẩu phải chứa chữ cái",
   "vld.excluded_value": "Giá trị không được là một trong: {options}",
+  "vld.excluded_value.hidden": "Giá trị không được phép",
   "vld.invalid_format": "{format} không hợp lệ",
   "vld.invalid_format.decimal": "Giá trị thập phân không hợp lệ",
   "vld.invalid_format.ip_network": "Mạng IP/CIDR không hợp lệ",

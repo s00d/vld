@@ -280,10 +280,13 @@ pub enum Condition {
 }
 
 impl Condition {
-    /// Template sub-key (`"if"`, `"with_all"`, …); `None` for `Always`.
+    /// Template sub-key (`"if"`, `"with_all"`, …); `None` for `Always`
+    /// and for an `If` without values (hidden by
+    /// [`redact()`](crate::schema::VldSchema::redact)).
     pub fn key(&self) -> Option<&'static str> {
         match self {
             Condition::Always => None,
+            Condition::If { values, .. } if values.is_empty() => None,
             Condition::If { .. } => Some("if"),
             Condition::Unless { .. } => Some("unless"),
             Condition::With { .. } => Some("with"),
@@ -1001,7 +1004,30 @@ impl IssueCode {
             | Accepted { when }
             | Declined { when } => (self.key(), when.key()),
             FieldCompare { op, .. } => ("field_compare", Some(op.key())),
+            ExcludedValue { options } if options.is_empty() => ("excluded_value", Some("hidden")),
             other => (other.key(), None),
+        }
+    }
+
+    /// Drop the parameters that can echo the input, for
+    /// [`redact()`](crate::schema::VldSchema::redact): the options of
+    /// `excluded_value` (the value is one of them) and the values of an `If`
+    /// condition (the other field holds one of them).
+    pub(crate) fn hide_input(&mut self) {
+        use IssueCode::*;
+        match self {
+            ExcludedValue { options } => options.clear(),
+            Required { when }
+            | Prohibited { when }
+            | Present { when }
+            | MustBeMissing { when }
+            | Accepted { when }
+            | Declined { when } => {
+                if let Condition::If { values, .. } = when {
+                    values.clear();
+                }
+            }
+            _ => {}
         }
     }
 
@@ -1328,6 +1354,7 @@ mod tests {
             ExcludedValue {
                 options: vec!["a".into()],
             },
+            ExcludedValue { options: vec![] },
             MissingItem { value: json!("a") },
             Required {
                 when: Condition::If {

@@ -151,6 +151,7 @@
   "vld.invalid_string.not_regex": "स्ट्रिंग पैटर्न से मेल नहीं खानी चाहिए",
   "vld.invalid_string.password_letter": "पासवर्ड में एक अक्षर होना चाहिए",
   "vld.excluded_value": "मान इनमें से कोई नहीं होना चाहिए: {options}",
+  "vld.excluded_value.hidden": "मान की अनुमति नहीं है",
   "vld.invalid_format": "अमान्य {format}",
   "vld.invalid_format.decimal": "अमान्य दशमलव मान",
   "vld.invalid_format.ip_network": "अमान्य IP नेटवर्क/CIDR",

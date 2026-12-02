@@ -151,6 +151,7 @@
   "vld.invalid_string.not_regex": "文字列はパターンに一致してはいけません",
   "vld.invalid_string.password_letter": "パスワードには文字を含める必要があります",
   "vld.excluded_value": "値は次のいずれでもあってはいけません: {options}",
+  "vld.excluded_value.hidden": "この値は使用できません",
   "vld.invalid_format": "無効な {format} です",
   "vld.invalid_format.decimal": "無効な10進数値です",
   "vld.invalid_format.ip_network": "無効な IP ネットワーク/CIDR です",

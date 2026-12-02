@@ -151,6 +151,7 @@
   "vld.invalid_string.not_regex": "String tidak boleh cocok dengan pola",
   "vld.invalid_string.password_letter": "Kata sandi harus mengandung huruf",
   "vld.excluded_value": "Nilai tidak boleh salah satu dari: {options}",
+  "vld.excluded_value.hidden": "Nilai tidak diizinkan",
   "vld.invalid_format": "{format} tidak valid",
   "vld.invalid_format.decimal": "Nilai desimal tidak valid",
   "vld.invalid_format.ip_network": "Jaringan IP/CIDR tidak valid",

@@ -24,6 +24,9 @@
 /// - **`parse_lenient(input)`** — build the struct even if some fields fail
 ///   (uses `Default` for invalid fields), returns [`ParseResult<Self>`](crate::object::ParseResult)
 ///
+/// The struct's `#[vld(rules = …)]` cross-field rules run in both, as in
+/// [`schema_validated!`](crate::schema_validated!).
+///
 /// The returned [`ParseResult`](crate::object::ParseResult) can be inspected,
 /// converted to JSON, or saved to a file at any time via `.save_to_file(path)`.
 ///
@@ -38,7 +41,7 @@ macro_rules! impl_validate_fields {
             $( $field_name:ident : $field_type:ty $(as $rename:literal)? => $schema:expr ),* $(,)?
         }
     ) => {
-        $crate::impl_validate_fields!(@keyed $name [::std::option::Option::None] {
+        $crate::impl_validate_fields!(@keyed $name [<$name>::__vld_rules()] {
             $(
                 $field_name : $field_type => [
                     $crate::__vld_resolve_key!(

@@ -151,6 +151,7 @@
   "vld.invalid_string.not_regex": "字符串不能与模式匹配",
   "vld.invalid_string.password_letter": "密码必须包含字母",
   "vld.excluded_value": "值不能是以下之一：{options}",
+  "vld.excluded_value.hidden": "不允许该值",
   "vld.invalid_format": "无效的 {format}",
   "vld.invalid_format.decimal": "无效的小数值",
   "vld.invalid_format.ip_network": "无效的 IP 网络/CIDR",

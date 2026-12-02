@@ -151,6 +151,7 @@
   "vld.invalid_string.not_regex": "Dize kalıpla eşleşmemelidir",
   "vld.invalid_string.password_letter": "Parola bir harf içermelidir",
   "vld.excluded_value": "Değer şunlardan biri olmamalıdır: {options}",
+  "vld.excluded_value.hidden": "Değere izin verilmiyor",
   "vld.invalid_format": "Geçersiz {format}",
   "vld.invalid_format.decimal": "Geçersiz ondalık değer",
   "vld.invalid_format.ip_network": "Geçersiz IP ağı/CIDR",

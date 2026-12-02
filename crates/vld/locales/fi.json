@@ -151,6 +151,7 @@
   "vld.invalid_string.not_regex": "Merkkijono ei saa vastata mallia",
   "vld.invalid_string.password_letter": "Salasanassa on oltava kirjain",
   "vld.excluded_value": "Arvo ei saa olla mikään seuraavista: {options}",
+  "vld.excluded_value.hidden": "Arvo ei ole sallittu",
   "vld.invalid_format": "Virheellinen {format}",
   "vld.invalid_format.decimal": "Virheellinen desimaaliarvo",
   "vld.invalid_format.ip_network": "Virheellinen IP-verkko/CIDR",

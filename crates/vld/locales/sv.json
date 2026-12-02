@@ -151,6 +151,7 @@
   "vld.invalid_string.not_regex": "Strängen får inte matcha mönstret",
   "vld.invalid_string.password_letter": "Lösenordet måste innehålla en bokstav",
   "vld.excluded_value": "Värdet får inte vara ett av: {options}",
+  "vld.excluded_value.hidden": "Värdet är inte tillåtet",
   "vld.invalid_format": "Ogiltigt format ({format})",
   "vld.invalid_format.decimal": "Ogiltigt decimalvärde",
   "vld.invalid_format.ip_network": "Ogiltigt IP-nätverk/CIDR",

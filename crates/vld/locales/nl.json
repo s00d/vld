@@ -151,6 +151,7 @@
   "vld.invalid_string.not_regex": "Tekenreeks mag niet overeenkomen met het patroon",
   "vld.invalid_string.password_letter": "Wachtwoord moet een letter bevatten",
   "vld.excluded_value": "Waarde mag niet een van deze zijn: {options}",
+  "vld.excluded_value.hidden": "Waarde is niet toegestaan",
   "vld.invalid_format": "Ongeldige indeling ({format})",
   "vld.invalid_format.decimal": "Ongeldige decimale waarde",
   "vld.invalid_format.ip_network": "Ongeldig IP-netwerk/CIDR",

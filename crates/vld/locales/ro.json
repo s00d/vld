@@ -151,6 +151,7 @@
   "vld.invalid_string.not_regex": "Șirul nu trebuie să corespundă modelului",
   "vld.invalid_string.password_letter": "Parola trebuie să conțină o literă",
   "vld.excluded_value": "Valoarea nu trebuie să fie una dintre: {options}",
+  "vld.excluded_value.hidden": "Valoarea nu este permisă",
   "vld.invalid_format": "Format invalid ({format})",
   "vld.invalid_format.decimal": "Valoare zecimală invalidă",
   "vld.invalid_format.ip_network": "Rețea IP/CIDR invalidă",

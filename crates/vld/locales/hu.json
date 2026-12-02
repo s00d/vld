@@ -151,6 +151,7 @@
   "vld.invalid_string.not_regex": "A karakterlánc nem illeszkedhet a mintára",
   "vld.invalid_string.password_letter": "A jelszónak tartalmaznia kell betűt",
   "vld.excluded_value": "Az érték nem lehet a következők egyike: {options}",
+  "vld.excluded_value.hidden": "Az érték nem engedélyezett",
   "vld.invalid_format": "Érvénytelen formátum ({format})",
   "vld.invalid_format.decimal": "Érvénytelen decimális érték",
   "vld.invalid_format.ip_network": "Érvénytelen IP-hálózat/CIDR",
