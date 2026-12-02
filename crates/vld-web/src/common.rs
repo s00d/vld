@@ -264,9 +264,10 @@ pub fn parse_form_body(body: &[u8]) -> Result<serde_json::Value, VldHttpError> {
     Ok(query_string_to_json(s))
 }
 
-/// Parse a JSON body; malformed JSON is a 422 parse error.
+/// Parse a JSON body; malformed JSON is a 422 parse error, as are serde_json's
+/// private keys when its `arbitrary_precision` is on ([`vld::input::json_from_slice`]).
 pub fn parse_json_body(body: &[u8]) -> Result<serde_json::Value, VldHttpError> {
-    serde_json::from_slice(body).map_err(|e| VldHttpError::parse(format!("Invalid JSON: {e}")))
+    vld::input::json_from_slice(body).map_err(|e| VldHttpError::parse(format!("Invalid JSON: {e}")))
 }
 
 /// The media type without parameters, trimmed and lowercased

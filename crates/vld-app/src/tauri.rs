@@ -321,7 +321,7 @@ pub fn validate<T: VldParse>(value: serde_json::Value) -> Result<T, VldTauriErro
 /// ```
 pub fn validate_args<T: VldParse>(json_str: &str) -> Result<T, VldTauriError> {
     let value: serde_json::Value =
-        serde_json::from_str(json_str).map_err(VldTauriError::json_parse_error)?;
+        vld::input::json_from_str(json_str).map_err(VldTauriError::json_parse_error)?;
     validate(value)
 }
 

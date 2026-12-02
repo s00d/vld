@@ -49,7 +49,9 @@ bytes = { workspace = true, optional = true }
 http = { workspace = true, optional = true }
 # Frameworks
 axum = { workspace = true, optional = true }
-actix-web = { version = "4.4", optional = true }
+# No default features: its `cookies` pulls cookie 0.16 (RUSTSEC-2026-0594, no fix);
+# VldCookie parses the Cookie header itself. Compression stays: VldJson / VldForm decode bodies.
+actix-web = { version = "4.4", optional = true, default-features = false, features = ["compress-brotli", "compress-gzip", "compress-zstd"] }
 ntex3 = { package = "ntex", version = "3", default-features = false, optional = true }
 ntex4 = { package = "ntex", version = "4.7", default-features = false, optional = true }
 poem = { version = "3", optional = true }
@@ -80,6 +82,7 @@ http = { workspace = true }
 http-body-util = { workspace = true }
 bytes = { workspace = true }
 actix-rt = "2"
+actix-web = { version = "4.4", default-features = false, features = ["macros"] }
 ntex3 = { package = "ntex", version = "3", default-features = false, features = ["tokio"] }
 ntex4 = { package = "ntex", version = "4", default-features = false, features = ["tokio"] }
 flate2 = "1"
@@ -96,6 +99,9 @@ tokio-tungstenite = "0.29"
 futures-util = { version = "0.3.28", default-features = false, features = ["sink"] }
 # rmcp: an in-process MCP client and server over a duplex pipe
 rmcp = { version = "3.11", default-features = false, features = ["server", "client", "macros"] }
+# serde_json number spoof regression test (common::story_adapter): the
+# private-key guard only matters with these on
+serde_json = { workspace = true, features = ["arbitrary_precision", "raw_value"] }
 
 [[example]]
 name = "axum_basic"
