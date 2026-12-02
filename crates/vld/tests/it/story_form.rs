@@ -564,3 +564,48 @@ fn single_fields_are_checked_as_the_user_types() {
     );
     assert_eq!(check_field_all(&Unserializable, &vld::string()).len(), 1);
 }
+
+/// Given a submitted HTML form (text values; an unchecked checkbox is absent, a checked one
+/// is `"on"`) validated by an object with `vld::accepted()` terms and cross-field rules,
+/// when the user submits with and without the checkbox and with mismatching fields,
+/// then `"on"` is accepted, a missing checkbox is "Must be accepted", and every error names
+/// its input by its form path (`terms`, `address.zip`, `password`), ready to show next to it.
+#[test]
+fn checkbox_and_cross_field_rules_on_submit() {
+    let schema = vld::object()
+        .field("terms", vld::accepted())
+        .field("password", vld::string())
+        .field_optional(
+            "address",
+            vld::object().field_optional("zip", vld::string()),
+        )
+        .rules(
+            vld::object_rules()
+                .confirmed("password")
+                .required_with("address.zip", ["address.street"]),
+        );
+    let ok = json!({"terms": "on", "password": "pw", "password_confirmation": "pw"});
+    assert_eq!(schema.parse_value(&ok).unwrap()["terms"], json!(true));
+
+    let err = schema
+        .parse_value(&json!({
+            "password": "pw", "password_confirmation": "px",
+            "address": {"street": "Main St"}
+        }))
+        .unwrap_err();
+    let by_input: Vec<(String, String)> = flatten_issues(&err);
+    assert_eq!(
+        by_input,
+        [
+            ("terms".to_owned(), "Must be accepted".to_owned()),
+            (
+                "password".to_owned(),
+                "`password_confirmation` does not match".to_owned()
+            ),
+            (
+                "address.zip".to_owned(),
+                "Required when any of address.street is present".to_owned()
+            ),
+        ]
+    );
+}

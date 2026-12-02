@@ -21,7 +21,7 @@ use vld::openapi::JsonSchema;
 use vld::prelude::*;
 
 /// String formats with their own generator.
-const FORMATS: [&str; 33] = [
+const FORMATS: [&str; 41] = [
     "email",
     "url",
     "uuid",
@@ -55,6 +55,14 @@ const FORMATS: [&str; 33] = [
     "cron",
     "locale",
     "currency_code",
+    "alpha_unicode",
+    "alphanumeric_unicode",
+    "alpha_dash",
+    "alpha_dash_unicode",
+    "digits",
+    "uuid_v8",
+    "date_format",
+    "not_one_of",
 ];
 
 #[derive(Debug, Clone)]
@@ -215,6 +223,14 @@ fn format(f: &str) -> vld::primitives::ZString {
         "cron" => s.cron(),
         "locale" => s.locale(),
         "currency_code" => s.currency_code(),
+        "alpha_unicode" => s.alpha_unicode(),
+        "alphanumeric_unicode" => s.alphanumeric_unicode(),
+        "alpha_dash" => s.alpha_dash(),
+        "alpha_dash_unicode" => s.alpha_dash_unicode(),
+        "digits" => s.digits_between(2, 6),
+        "uuid_v8" => s.uuid_version(8),
+        "date_format" => s.date_format("%a %d %b %Y %I:%M:%S.%f %p %z"),
+        "not_one_of" => s.alpha().max(1).not_one_of(["a", "b", "c"]),
         other => unreachable!("{other}"),
     }
 }

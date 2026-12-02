@@ -140,6 +140,20 @@ fn single_keyword_changes_are_classified() {
             N,
         ),
         (json!({}), json!({"x-past": true}), B),
+        (json!({}), json!({"x-todayOrAfter": true}), B),
+        (json!({"x-todayOrBefore": true}), json!({}), N),
+        (json!({"x-minDigits": 3}), json!({"x-minDigits": 4}), B),
+        (json!({"x-minScale": 2}), json!({"x-minScale": 1}), N),
+        (
+            json!({"type": "object"}),
+            json!({"type": "object", "x-rules": [{"rule": "filled", "field": "a"}]}),
+            B,
+        ),
+        (
+            json!({"type": "object", "x-rules": [{"rule": "filled", "field": "a"}, {"rule": "present", "field": "b"}]}),
+            json!({"type": "object", "x-rules": [{"rule": "present", "field": "b"}]}),
+            N,
+        ),
     ];
     for (old, new, want) in cases {
         let d = diff_schemas(&old, &new);

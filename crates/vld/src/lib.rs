@@ -238,6 +238,34 @@ pub fn boolean() -> primitives::ZBoolean {
     primitives::ZBoolean::new()
 }
 
+/// Laravel's `accepted`: `true`, `"true"`, `1`, `"1"`, `"yes"` or `"on"`
+/// (an HTML checkbox); anything else is `accepted`. Output: `true`.
+///
+/// ```
+/// use vld::prelude::*;
+/// assert_eq!(vld::accepted().parse(r#""on""#).unwrap(), true);
+/// let err = vld::accepted().parse(r#""no""#).unwrap_err();
+/// assert_eq!(err.issues[0].code.key(), "accepted");
+/// ```
+///
+/// [`boolean().coerce()`](primitives::ZBoolean::coerce) does not take
+/// `"yes"` / `"on"`; use this schema for consent checkboxes.
+pub fn accepted() -> primitives::ZAcceptance {
+    primitives::ZAcceptance::new(true)
+}
+
+/// Laravel's `declined`: `false`, `"false"`, `0`, `"0"`, `"no"` or `"off"`;
+/// anything else is `declined`. Output: `false`.
+///
+/// ```
+/// use vld::prelude::*;
+/// assert_eq!(vld::declined().parse(r#""off""#).unwrap(), false);
+/// assert!(vld::declined().parse("true").is_err());
+/// ```
+pub fn declined() -> primitives::ZAcceptance {
+    primitives::ZAcceptance::new(false)
+}
+
 /// Create a bytes validation schema (`Vec<u8>`).
 ///
 /// By default expects a JSON array of byte integers `0..=255`.
@@ -392,6 +420,24 @@ pub fn array<T: schema::VldSchema>(element: T) -> collections::ZArray<T> {
 /// For type-safe objects, prefer the [`schema!`] macro.
 pub fn object() -> object::ZObject {
     object::ZObject::new()
+}
+
+/// Create an empty set of Laravel-style cross-field rules
+/// ([`ObjectRules`](object::ObjectRules)), attached with
+/// [`ZObject::rules`](object::ZObject::rules).
+///
+/// ```
+/// use vld::prelude::*;
+/// let schema = vld::object()
+///     .field_optional("email", vld::string().email())
+///     .field_optional("phone", vld::string())
+///     .rules(vld::object_rules().required_without("email", ["phone"]));
+/// let err = schema.parse("{}").unwrap_err();
+/// assert_eq!(err.issues[0].code.key(), "required");
+/// assert_eq!(err.issues[0].message, "Required when any of phone is missing");
+/// ```
+pub fn object_rules() -> object::ObjectRules {
+    object::ObjectRules::new()
 }
 
 /// Create a schema for nested/composed structs.

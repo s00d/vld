@@ -4,8 +4,9 @@
 //! order), checks (`min`, `max`, `len`, `non_empty`, `starts_with`,
 //! `ends_with`, `contains`, the `ascii` / `alpha` / `alphanumeric` /
 //! `lowercase` / `uppercase` formats, the password rules `require_lowercase` /
-//! `require_uppercase` / `require_digit` / `require_symbol` / `max_repeat`, a
-//! closure rule, a pattern), per-check `*_msg` messages, `with_messages`,
+//! `require_uppercase` / `require_digit` / `require_symbol` / `max_repeat` /
+//! `require_letter`, the Unicode / dash / digit formats, the negations
+//! `not_starts_with` / `not_ends_with` / `not_one_of`, a closure rule, a pattern), per-check `*_msg` messages, `with_messages`,
 //! `type_error`, `coerce` / `coerce_bools`, `redact()`, and an input mixing ASCII, case-changing letters (`ß`,
 //! `İ`), non-ASCII whitespace, numbers, booleans and `null`. The model
 //! predicts the output, or every issue code in order with the message a custom
@@ -49,6 +50,16 @@ enum Check {
     ReqDigit,
     ReqSymbol,
     MaxRepeat(usize),
+    ReqLetter,
+    AlphaUnicode,
+    AlphanumericUnicode,
+    AlphaDash,
+    AlphaDashUnicode,
+    OnlyDigits,
+    NotStartsWith(&'static str),
+    NotEndsWith(&'static str),
+    /// `not_one_of(["a", "ab", ""])`.
+    NotOneOf,
     #[cfg(feature = "regex")]
     /// `pattern("^[a-z]")`.
     StartsLower,
@@ -75,6 +86,15 @@ impl Check {
             Check::ReqDigit => "invalid_password_digit",
             Check::ReqSymbol => "invalid_password_symbol",
             Check::MaxRepeat(_) => "invalid_password_repeat",
+            Check::ReqLetter => "invalid_password_letter",
+            Check::AlphaUnicode => "invalid_alpha_unicode",
+            Check::AlphanumericUnicode => "invalid_alphanumeric_unicode",
+            Check::AlphaDash => "invalid_alpha_dash",
+            Check::AlphaDashUnicode => "invalid_alpha_dash_unicode",
+            Check::OnlyDigits => "invalid_digits",
+            Check::NotStartsWith(_) => "invalid_not_starts_with",
+            Check::NotEndsWith(_) => "invalid_not_ends_with",
+            Check::NotOneOf => "excluded_value",
             #[cfg(feature = "regex")]
             Check::StartsLower => "invalid_regex",
         }
@@ -86,6 +106,7 @@ impl Check {
             Check::Max(_) | Check::MaxBytes(_) => "too_big",
             Check::Len(_) => "invalid_length",
             Check::NoDigits(_) => "no_digits",
+            Check::NotOneOf => "excluded_value",
             _ => "invalid_string",
         }
     }
@@ -124,6 +145,19 @@ impl Check {
                     .unwrap_or(0)
                     <= *m
             }
+            Check::ReqLetter => s.chars().any(char::is_alphabetic),
+            Check::AlphaUnicode => s.chars().all(char::is_alphabetic),
+            Check::AlphanumericUnicode => s.chars().all(char::is_alphanumeric),
+            Check::AlphaDash => s
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'),
+            Check::AlphaDashUnicode => s
+                .chars()
+                .all(|c| c.is_alphanumeric() || c == '-' || c == '_'),
+            Check::OnlyDigits => s.chars().all(|c| c.is_ascii_digit()),
+            Check::NotStartsWith(p) => !s.starts_with(p),
+            Check::NotEndsWith(p) => !s.ends_with(p),
+            Check::NotOneOf => !["a", "ab", ""].contains(&s),
             #[cfg(feature = "regex")]
             Check::StartsLower => s.chars().next().is_some_and(|c| c.is_ascii_lowercase()),
         }
@@ -145,6 +179,12 @@ impl Check {
                 | Check::ReqDigit
                 | Check::ReqSymbol
                 | Check::MaxRepeat(_)
+                | Check::ReqLetter
+                | Check::AlphaUnicode
+                | Check::AlphanumericUnicode
+                | Check::AlphaDash
+                | Check::AlphaDashUnicode
+                | Check::OnlyDigits
                 | Check::MinBytes(_)
                 | Check::MaxBytes(_)
         )
@@ -197,13 +237,22 @@ fn check() -> impl Strategy<Value = Check> {
         Just(Check::ReqDigit).boxed(),
         Just(Check::ReqSymbol).boxed(),
         (1usize..3).prop_map(Check::MaxRepeat).boxed(),
+        Just(Check::ReqLetter).boxed(),
+        Just(Check::AlphaUnicode).boxed(),
+        Just(Check::AlphanumericUnicode).boxed(),
+        Just(Check::AlphaDash).boxed(),
+        Just(Check::AlphaDashUnicode).boxed(),
+        Just(Check::OnlyDigits).boxed(),
+        frag().prop_map(Check::NotStartsWith).boxed(),
+        frag().prop_map(Check::NotEndsWith).boxed(),
+        Just(Check::NotOneOf).boxed(),
     ];
     #[cfg(feature = "regex")]
     options.push(Just(Check::StartsLower).boxed());
     proptest::strategy::Union::new(options)
 }
 
-const MESSAGE_KEYS: [&str; 10] = [
+const MESSAGE_KEYS: [&str; 12] = [
     "too_small",
     "too_big",
     "invalid_length",
@@ -214,6 +263,8 @@ const MESSAGE_KEYS: [&str; 10] = [
     "invalid_regex",
     "invalid_password_symbol",
     "invalid_password_repeat",
+    "invalid_not_ends_with",
+    "excluded_value",
 ];
 
 fn spec() -> impl Strategy<Value = Spec> {
@@ -325,6 +376,24 @@ fn build(spec: &Spec) -> Erased {
             (Check::ReqSymbol, true) => s.require_symbol_msg(msg),
             (Check::MaxRepeat(n), false) => s.max_repeat(n),
             (Check::MaxRepeat(n), true) => s.max_repeat_msg(n, msg),
+            (Check::ReqLetter, false) => s.require_letter(),
+            (Check::ReqLetter, true) => s.require_letter_msg(msg),
+            (Check::AlphaUnicode, false) => s.alpha_unicode(),
+            (Check::AlphaUnicode, true) => s.alpha_unicode_msg(msg),
+            (Check::AlphanumericUnicode, false) => s.alphanumeric_unicode(),
+            (Check::AlphanumericUnicode, true) => s.alphanumeric_unicode_msg(msg),
+            (Check::AlphaDash, false) => s.alpha_dash(),
+            (Check::AlphaDash, true) => s.alpha_dash_msg(msg),
+            (Check::AlphaDashUnicode, false) => s.alpha_dash_unicode(),
+            (Check::AlphaDashUnicode, true) => s.alpha_dash_unicode_msg(msg),
+            (Check::OnlyDigits, false) => s.only_digits(),
+            (Check::OnlyDigits, true) => s.only_digits_msg(msg),
+            (Check::NotStartsWith(p), false) => s.not_starts_with(p),
+            (Check::NotStartsWith(p), true) => s.not_starts_with_msg(p, msg),
+            (Check::NotEndsWith(p), false) => s.not_ends_with(p),
+            (Check::NotEndsWith(p), true) => s.not_ends_with_msg(p, msg),
+            (Check::NotOneOf, false) => s.not_one_of(["a", "ab", ""]),
+            (Check::NotOneOf, true) => s.not_one_of_msg(["a", "ab", ""], msg),
             #[cfg(feature = "regex")]
             (Check::StartsLower, false) => s.pattern("^[a-z]"),
             #[cfg(feature = "regex")]

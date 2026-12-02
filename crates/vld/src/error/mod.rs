@@ -16,7 +16,7 @@
 //! | `TooSmall` | `too_small` | `too_small.<origin>`, `too_small` (exclusive: `too_small_exclusive[.<origin>]`) | `origin`, `minimum`, `inclusive` |
 //! | `TooBig` | `too_big` | `too_big.<origin>`, `too_big` (exclusive: `too_big_exclusive[.<origin>]`) | `origin`, `maximum`, `inclusive` |
 //! | `InvalidLength` | `invalid_length` | `invalid_length.<origin>` | `origin`, `expected` |
-//! | `InvalidString` | `invalid_string` | `invalid_string.<validation>` | `validation` (+ `prefix` / `suffix` / `substring` / `max_repeat` / `min_score`) |
+//! | `InvalidString` | `invalid_string` | `invalid_string.<validation>` | `validation` (+ `prefix` / `suffix` / `substring` / `max_repeat` / `min_score` / `version` / `format`) |
 //! | `InvalidFormat` | `invalid_format` | `invalid_format.<format>` | `format` |
 //! | `InvalidDate` | `invalid_date` | `invalid_date.<kind>` | `kind` |
 //! | `InvalidTimezoneOffset` | `invalid_timezone_offset` | — | `expected` |
@@ -54,12 +54,29 @@
 //! | `SerializeError` | `serialize_error` | — | `detail` |
 //! | `IoError` | `io_error` | — | — |
 //! | `ParseError` | `parse_error` | — | — |
+//! | `ExcludedValue` | `excluded_value` | — | `options` |
+//! | `MissingItem` | `missing_item` | — | `value` |
+//! | `Required` | `required` | `required.<condition>`, `required` | `field`, `fields`, `values` |
+//! | `Prohibited` | `prohibited` | `prohibited[.<condition>]` | `field`, `fields`, `values` |
+//! | `Present` | `present` | `present[.<condition>]` | `field`, `fields`, `values` |
+//! | `MustBeMissing` | `must_be_missing` | `must_be_missing[.<condition>]` | `field`, `fields`, `values` |
+//! | `Filled` | `filled` | — | — |
+//! | `Accepted` | `accepted` | `accepted[.if]` | `field`, `values` |
+//! | `Declined` | `declined` | `declined[.if]` | `field`, `values` |
+//! | `Prohibits` | `prohibits` | — | `fields` |
+//! | `FieldCompare` | `field_compare` | `field_compare.<op>`, `field_compare` | `op`, `other` |
 //! | `Custom` | the user code | `<code>`, `custom` | `code` |
 //!
 //! Origins ([`SizeOrigin::key`]): `string`, `number`, `decimal`, `array`,
 //! `tuple`, `set`, `record`, `object`, `bytes`, `date`, `datetime`, `time`,
 //! `duration`, `file`, `image_width`, `image_height`, `port`, `contains`,
-//! `scale`, `precision`.
+//! `scale`, `precision`, `digits`.
+//!
+//! Conditions ([`Condition::key`]) of the presence codes: `if`, `unless`,
+//! `with`, `with_all`, `without`, `without_all`, `if_accepted`,
+//! `if_declined` (none for `Always`). Comparisons ([`CompareOp::key`]):
+//! `same`, `different`, `confirmed`, `gt`, `gte`, `lt`, `lte`, `after`,
+//! `after_or_equal`, `before`, `before_or_equal`, `date_equals`.
 //!
 //! `invalid_type`'s `expected` / `received` are stable type keys
 //! (`string`, `number`, `integer`, `boolean`, `array`, `object`, `null`,
@@ -76,7 +93,7 @@
 use std::fmt;
 
 mod builder;
-mod code;
+pub(crate) mod code;
 /// Error formatting: flat, tree and pretty output.
 pub mod format;
 pub mod i18n;
@@ -84,8 +101,8 @@ pub mod i18n;
 pub use crate::object::{FieldResult, ParseResult};
 pub use builder::IssueBuilder;
 pub use code::{
-    CryptoAddressReason, DateKind, FileTypeKind, FormatKind, IssueCode, SizeOrigin,
-    StringValidation,
+    CompareOp, Condition, CryptoAddressReason, DateKind, FileTypeKind, FormatKind, IssueCode,
+    SizeOrigin, StringValidation,
 };
 
 /// The `received` value of every issue of a

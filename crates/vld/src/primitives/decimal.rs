@@ -30,6 +30,7 @@ pub struct ZDecimal {
     non_negative: bool,
     non_positive: bool,
     max_scale: Option<u32>,
+    min_scale: Option<u32>,
     scale: Option<u32>,
     max_precision: Option<u32>,
     custom_type_error: Option<String>,
@@ -50,6 +51,7 @@ impl ZDecimal {
             non_negative: false,
             non_positive: false,
             max_scale: None,
+            min_scale: None,
             scale: None,
             max_precision: None,
             custom_type_error: None,
@@ -127,6 +129,22 @@ impl ZDecimal {
         self
     }
 
+    /// At least `n` digits after the decimal point, as written (`"1.50"` has
+    /// scale 2). Meant for decimal strings: JSON numbers lose trailing zeros
+    /// (`1.50` arrives as `1.5`). Fails with `too_small` (origin `scale`).
+    /// Laravel's `decimal:a,b` is `.min_scale(a).max_scale(b)`.
+    ///
+    /// ```
+    /// use vld::prelude::*;
+    /// let price = vld::decimal().min_scale(2).max_scale(4);
+    /// assert!(price.parse(r#""1.50""#).is_ok());
+    /// assert!(price.parse(r#""1.5""#).is_err());
+    /// ```
+    pub fn min_scale(mut self, n: u32) -> Self {
+        self.min_scale = Some(n);
+        self
+    }
+
     /// Exactly `n` digits after the decimal point, as written (`"1.50"` for
     /// `scale(2)`; `"1.5"` fails). Meant for decimal strings: JSON numbers
     /// lose trailing zeros. Fails with `invalid_length` (origin `scale`).
@@ -151,7 +169,7 @@ impl ZDecimal {
 
     /// Override messages in bulk by check key: `"invalid_format"`,
     /// `"too_small"` / `"too_big"` (bounds and sign checks),
-    /// `"not_multiple_of"`, `"max_scale"`, `"scale"`, `"max_precision"`.
+    /// `"not_multiple_of"`, `"max_scale"`, `"min_scale"`, `"scale"`, `"max_precision"`.
     /// [`type_error`](Self::type_error) keeps the type mismatch message.
     pub fn with_messages<F>(mut self, f: F) -> Self
     where
@@ -171,6 +189,14 @@ impl ZDecimal {
     pub(crate) fn check_digits(&self, n: &Decimal, value: &Value) -> Result<(), VldError> {
         if let Some(max) = self.max_scale.filter(|m| n.scale() > *m) {
             return Err(self.fail("max_scale", scale_too_big(max), value));
+        }
+        if let Some(min) = self.min_scale.filter(|m| n.scale() < *m) {
+            let code = IssueCode::TooSmall {
+                origin: SizeOrigin::Scale,
+                minimum: min.into(),
+                inclusive: true,
+            };
+            return Err(self.fail("min_scale", code, value));
         }
         if let Some(want) = self.scale.filter(|s| n.scale() != *s) {
             let code = IssueCode::InvalidLength {
@@ -326,7 +352,7 @@ impl VldSchema for ZDecimal {
 /// JSON Schema: a `decimal`-format string with `x-minDecimal` /
 /// `x-exclusiveMinDecimal` (strictest lower bound, sign flags included),
 /// `x-maxDecimal` / `x-exclusiveMaxDecimal`, `x-multipleOfDecimal`,
-/// `x-maxScale`, `x-scale` and `x-maxPrecision` (vld extensions: standard
+/// `x-maxScale`, `x-minScale`, `x-scale` and `x-maxPrecision` (vld extensions: standard
 /// validators ignore them, `vld::fake` honours them).
 #[cfg(feature = "openapi")]
 impl crate::openapi::JsonSchema for ZDecimal {
@@ -357,6 +383,7 @@ impl crate::openapi::JsonSchema for ZDecimal {
         }
         for (key, v) in [
             ("x-maxScale", self.max_scale),
+            ("x-minScale", self.min_scale),
             ("x-scale", self.scale),
             ("x-maxPrecision", self.max_precision),
         ] {

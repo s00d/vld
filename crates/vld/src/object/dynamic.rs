@@ -4,6 +4,7 @@ use crate::error::{IssueCode, PathSegment, SizeOrigin, VldError};
 use crate::schema::{DynSchema, VldSchema};
 
 use super::field::{OptionalDynSchema, RequiredDynSchema};
+use super::rules::{Mode, ObjectRules};
 
 struct ObjectField {
     name: String,
@@ -55,6 +56,7 @@ pub struct ZObject {
     conditional_rules: Vec<ConditionalRule>,
     min_keys: Option<usize>,
     max_keys: Option<usize>,
+    rules: Vec<ObjectRules>,
 }
 
 impl ZObject {
@@ -67,6 +69,7 @@ impl ZObject {
             conditional_rules: vec![],
             min_keys: None,
             max_keys: None,
+            rules: vec![],
         }
     }
 
@@ -162,7 +165,8 @@ impl ZObject {
     /// If both schemas define the same field, the one from `other` wins (and
     /// takes its place at the end). `other`'s settings are merged too: its
     /// unknown-field mode (when not the default `strip()`), `catchall`,
-    /// `min_keys` / `max_keys` win when set, and its `when` rules are added.
+    /// `min_keys` / `max_keys` win when set, and its `when` rules and
+    /// [`rules`](Self::rules) are added.
     pub fn extend(mut self, other: ZObject) -> Self {
         for field in other.fields {
             self.fields.retain(|f| f.name != field.name);
@@ -173,6 +177,7 @@ impl ZObject {
         }
         self.catchall_schema = other.catchall_schema.or(self.catchall_schema);
         self.conditional_rules.extend(other.conditional_rules);
+        self.rules.extend(other.rules);
         self.min_keys = other.min_keys.or(self.min_keys);
         self.max_keys = other.max_keys.or(self.max_keys);
         self
@@ -259,6 +264,31 @@ impl ZObject {
             target_field: target_field.into(),
             schema: Box::new(schema),
         });
+        self
+    }
+
+    /// Add Laravel-style cross-field rules ([`ObjectRules`]): conditional
+    /// presence (`required_if`, `prohibited_unless`, …) and comparisons
+    /// (`same`, `confirmed`, `gt`, `after`, …). Several calls add up.
+    ///
+    /// Rules run on the raw input after the fields; every issue is reported.
+    /// Under [`strict()`](Self::strict) a key a rule mentions (such as
+    /// `password_confirmation`) is not reported as unrecognized. JSON Schema:
+    /// the rules as `x-rules`, and each mentioned top-level key not declared
+    /// as a field becomes an optional `{}` property.
+    ///
+    /// ```
+    /// use vld::prelude::*;
+    /// let schema = vld::object()
+    ///     .field("password", vld::string().min(8))
+    ///     .strict()
+    ///     .rules(vld::object_rules().confirmed("password"));
+    /// assert!(schema
+    ///     .parse(r#"{"password": "secret123", "password_confirmation": "secret123"}"#)
+    ///     .is_ok());
+    /// ```
+    pub fn rules(mut self, rules: ObjectRules) -> Self {
+        self.rules.push(rules);
         self
     }
 
@@ -371,8 +401,10 @@ impl VldSchema for ZObject {
             match self.unknown_mode {
                 UnknownFieldMode::Strip => {}
                 UnknownFieldMode::Strict => {
-                    let is_target =
-                        |k: &str| self.conditional_rules.iter().any(|r| r.target_field == k);
+                    let is_target = |k: &str| {
+                        self.conditional_rules.iter().any(|r| r.target_field == k)
+                            || self.rules.iter().any(|r| r.mentions_top_level(k))
+                    };
                     for key in unknown_keys.iter().filter(|k| !is_target(k)) {
                         errors = errors.merge(
                             VldError::from_code(IssueCode::UnrecognizedField)
@@ -401,6 +433,10 @@ impl VldSchema for ZObject {
             }
         }
 
+        for rules in &self.rules {
+            errors = errors.merge(rules.check(obj, Mode::Parse));
+        }
+
         if errors.is_empty() && !failed {
             Ok(result)
         } else {
@@ -411,7 +447,8 @@ impl VldSchema for ZObject {
 
 /// Properties from the fields (with their own schemas and `required` status);
 /// `additionalProperties` is `false` for `strict()`, the catchall schema when
-/// set, `true` otherwise.
+/// set, `true` otherwise. [`rules`](ZObject::rules) add `x-rules` and an
+/// optional `{}` property for each mentioned top-level key that is not a field.
 #[cfg(feature = "openapi")]
 impl crate::openapi::JsonSchema for ZObject {
     fn json_schema(&self) -> Value {
@@ -442,6 +479,9 @@ impl crate::openapi::JsonSchema for ZObject {
         }
         if let Some(max) = self.max_keys {
             schema["maxProperties"] = serde_json::json!(max);
+        }
+        for rules in &self.rules {
+            rules.extend_schema(&mut schema);
         }
         schema
     }

@@ -38,7 +38,7 @@ macro_rules! impl_validate_fields {
             $( $field_name:ident : $field_type:ty $(as $rename:literal)? => $schema:expr ),* $(,)?
         }
     ) => {
-        $crate::impl_validate_fields!(@keyed $name {
+        $crate::impl_validate_fields!(@keyed $name [::std::option::Option::None] {
             $(
                 $field_name : $field_type => [
                     $crate::__vld_resolve_key!(
@@ -50,7 +50,7 @@ macro_rules! impl_validate_fields {
     };
     // Internal: every field with its JSON key expression.
     (
-        @keyed $name:ident {
+        @keyed $name:ident [$rules:expr] {
             $( $field_name:ident : $field_type:ty => [$key:expr] $schema:expr ),* $(,)?
         }
     ) => {
@@ -79,7 +79,7 @@ macro_rules! impl_validate_fields {
                 #[allow(unused_imports)]
                 use $crate::schema::VldSchema as _;
                 let __vld_obj = $crate::__private::expect_object(__vld_json)?;
-                ::std::result::Result::Ok(::std::vec![
+                let mut __vld_results = ::std::vec![
                     $(
                         $crate::__private::field_result(
                             __vld_obj,
@@ -87,7 +87,9 @@ macro_rules! impl_validate_fields {
                             $crate::__vld_cached!($schema),
                         )
                     ),*
-                ])
+                ];
+                $crate::__private::rules_into_results(__vld_obj, $rules, &mut __vld_results);
+                ::std::result::Result::Ok(__vld_results)
             }
 
             /// Parse leniently: build the struct even when some fields fail.
@@ -130,6 +132,7 @@ macro_rules! impl_validate_fields {
                         &mut __vld_results,
                     );
                 )*
+                $crate::__private::rules_into_results(__vld_obj, $rules, &mut __vld_results);
 
                 ::std::result::Result::Ok($crate::object::ParseResult::new(
                     $name { $( $field_name, )* },

@@ -89,6 +89,18 @@ fn string_formats() {
         "hex_prefix" => s().hex().starts_with("ff").max(6);
         "date_prefix" => s().iso_date().starts_with("2021");
         "two_formats" => s().alphanumeric().uppercase();
+        // Laravel-style rules
+        "alpha_unicode" => s().alpha_unicode(); "alphanumeric_unicode" => s().alphanumeric_unicode();
+        "alpha_dash" => s().alpha_dash(); "alpha_dash_unicode" => s().alpha_dash_unicode().min(3).max(5);
+        "only_digits" => s().only_digits(); "digits" => s().digits(6);
+        "digits_between" => s().digits_between(1, 3);
+        "uuid_version" => s().uuid_version(3); "uuid_version_8" => s().uuid_version(8);
+        "date_format" => s().date_format("%Y-%m-%dT%H:%M:%S%z");
+        "date_format_names" => s().date_format("%A, %e %B %y (%j) %I%p");
+        "letter" => s().min(8).require_letter().require_digit();
+        "not_one_of" => s().alpha().len(1).not_one_of(["a", "b", "c", "d"]);
+        "not_affixes" => s().not_starts_with("a").not_ends_with("e").min(3);
+        "not_alpha_prefix" => s().alpha().max(2).not_starts_with("a").not_starts_with("B");
     }
 }
 
@@ -111,6 +123,11 @@ fn numbers() {
         "tiny" => vld::number().min(0.001).max(0.002); "tiny_open" => vld::number().gt(0.0).lt(0.001);
         "neg_max" => vld::number().max(-5.5); "big_min" => vld::number().min(10_000.0);
         "decimal" => vld::decimal();
+        "min_digits" => vld::u32().min_digits(6); "min_digits_neg" => vld::i32().max(0).min_digits(3);
+        "max_digits" => vld::i64().max_digits(2); "digits_window" => n().min_digits(3).max_digits(4);
+        // Generate-and-test: half the range excluded, 40 tries (miss chance 2^-40).
+        "not_one_of_int" => vld::u8().max(1).not_one_of(&[0]);
+        "not_one_of_float" => vld::number().multiple_of(1.0).min(0.0).max(3.0).not_one_of(&[0.0, 1.0]);
     }
 }
 
@@ -135,6 +152,65 @@ fn intersections_merge_constraints() {
     }
 }
 
+/// Given objects with Laravel-style cross-field rules (`x-rules`) and the
+/// `accepted` / `declined` schemas, when fakes are generated, then the
+/// repaired objects satisfy every rule.
+#[test]
+fn cross_field_rules() {
+    let rules = vld::object_rules;
+    table! {
+        "accepted" => vld::accepted(); "declined" => vld::declined();
+        "signup" => vld::object()
+            .field("country", vld::enumeration(&["DE", "US"]))
+            .field_optional("vat_id", vld::string().min(2))
+            .field("password", vld::string().min(8))
+            .strict()
+            .rules(rules().required_if("vat_id", "country", ["DE"]).confirmed("password"));
+        "presence" => vld::object().passthrough().rules(
+            rules()
+                .required_with("a", ["b"])
+                .required_without_all("c", ["a", "d"])
+                .prohibited_unless("d", "b", [true])
+                .present_if("e", "c", [1])
+                .missing_with_all("f", ["a", "c"])
+                .filled("g"),
+        );
+        "prohibits" => vld::object()
+            .field_optional("card", vld::string())
+            .field_optional("iban", vld::string())
+            .rules(rules().prohibits("card", ["iban"]));
+        "acceptance" => vld::object()
+            .field_optional("newsletter", vld::boolean())
+            .field_optional("email", vld::string().email())
+            .field_optional("terms", vld::enumeration(&["yes", "no"]))
+            .field_optional("gdpr", vld::u8())
+            .rules(
+                rules()
+                    .required_if_accepted("email", "newsletter")
+                    .accepted_if("terms", "newsletter", [true])
+                    .declined_if("gdpr", "newsletter", [false]),
+            );
+        "compare" => vld::object()
+            .field("min", vld::u8())
+            .field("max", vld::u8())
+            .field("start", vld::string().iso_date())
+            .field("end", vld::string().iso_date())
+            .field("a", vld::boolean())
+            .field("b", vld::boolean())
+            .rules(
+                rules()
+                    .gt("max", "min")
+                    .after_or_equal("end", "start")
+                    .before("start", "end")
+                    .different("a", "b"),
+            );
+        "nested_same" => vld::object()
+            .field("shipping", vld::object().field("country", vld::string().min(2)))
+            .field_optional("billing", vld::object().field_optional("country", vld::string()))
+            .rules(rules().same("billing.country", "shipping.country"));
+    }
+}
+
 /// Given dates, date-times and times with bounds, `x-past` / `x-future`, when
 /// fakes are generated, then each lies inside its bounds.
 #[test]
@@ -150,6 +226,8 @@ fn dates_with_bounds() {
         "datetime_past" => vld::chrono::datetime().past(), past();
         "datetime_future" => vld::chrono::datetime().future(), future();
         "date_future_max" => vld::chrono::date().future().max("2999-01-01"), future();
+        "date_today_or_after" => vld::chrono::date().today_or_after(), json!({"x-todayOrAfter": true});
+        "date_today_or_before" => vld::chrono::date().today_or_before(), json!({"x-todayOrBefore": true});
         "duration" => vld::duration();
     }
 }
@@ -169,6 +247,12 @@ fn collections_and_other_types() {
         "map" => vld::map(vld::u8().max(3), vld::boolean());
         "tuple" => (vld::string().email(), vld::u8().min(3), vld::boolean());
         "record_min_keys" => vld::record(vld::u8().max(3)).min_keys(1).max_keys(4);
+        "contains_all" => vld::array(vld::u8().max(9)).contains_all([3, 7]).max_len(4);
+        "contains_all_unique" => vld::array(vld::string()).contains_all(["a", "b"]).contains("c").unique();
+        // Generate-and-test per item: 0 and 1 excluded, items from 0..=3.
+        "doesnt_contain" => vld::array(vld::u8().max(3)).doesnt_contain([0, 1]).min_len(2);
+        "record_required_keys" => vld::record(vld::u8()).required_keys(["en", "de"]);
+        "record_allowed_keys" => vld::record(vld::u8()).allowed_keys(["en", "de"]).required_keys(["en"]);
         "record_with_keys" => vld::record_with_keys(vld::string().pattern("^k[0-9]$"), vld::number().int());
         "bytes_base64" => vld::bytes().base64().min_len(4).max_len(6);
         "bytes_base64url" => vld::bytes().base64url(); "bytes_hex" => vld::bytes().hex().len(3);
@@ -249,6 +333,8 @@ fn units_ranges_and_timestamps() {
         "decimal_scale0" => vld::decimal().max_scale(0);
         "decimal_scale3_exact" => vld::decimal().scale(3);
         "decimal_precision" => vld::decimal().max_precision(4).max_scale(2);
+        "decimal_min_scale" => vld::decimal().min_scale(3).max_scale(4);
+        "decimal_min_scale_only" => vld::decimal().min_scale(3);
         "decimal_precision_exact" => vld::decimal().scale(2).max_precision(3);
         "decimal_exclusive" => vld::decimal().gt("0").lt("0.05").max_scale(2);
         "decimal_negative" => vld::decimal().negative().max_scale(1);
