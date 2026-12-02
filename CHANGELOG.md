@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Number spoofing through serde_json's private keys: when any crate in the build turns on serde_json's `arbitrary_precision` (or `raw_value`), a JSON body `{"$serde_json::private::Number":"5"}` was read as the number 5 and passed `vld::number()`. Untrusted JSON text is now parsed with `vld::input::json_from_slice` / `json_from_str`, which reject those keys (escaped spellings included) as a `parse_error` ("Invalid JSON: reserved key …") in that build and are plain `serde_json` otherwise: `Schema::parse` on strings, bytes and files, every vld-web JSON extractor and middleware (`common::parse_json_body`), vld-data's message / cache decoders (Redis, lapin, the shared codec), vld-openapi's poem-openapi `VldJson`, vld-app's `tauri::validate_args` and the LLM reply parser.
 
+### Changed
+
+- vld-web's `actix` feature no longer turns on actix-web's default features (only `compress-brotli` / `compress-gzip` / `compress-zstd`, so `VldJson` / `VldForm` still decode compressed bodies). Its `cookies` feature pulled cookie 0.16 (RUSTSEC-2026-0594, no fixed 0.16 release) and `http2` h2 0.3 (RUSTSEC-2026-0258); `VldCookie` parses the `Cookie` header itself. Applications enable the actix-web features they use (`macros`, `http2`, `cookies`, ...) on their own actix-web dependency.
+
 ## [0.9.0] - 2026-11-21
 
 ### Breaking changes
