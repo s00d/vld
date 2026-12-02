@@ -224,6 +224,146 @@ impl CryptoAddressReason {
     }
 }
 
+/// When a presence rule of [`ObjectRules`](crate::object::ObjectRules)
+/// applies; carried by the presence codes ([`IssueCode::Required`], …) and
+/// selecting their template sub-key ([`key`](Self::key)).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum Condition {
+    /// Always (`prohibited`, `present`, `missing`; no sub-key).
+    Always,
+    /// When `field` matches one of `values` (`*_if`).
+    If {
+        /// The other field (dotted JSON path).
+        field: String,
+        /// The values that trigger the rule.
+        values: Vec<Value>,
+    },
+    /// Unless `field` matches one of `values` (`*_unless`).
+    Unless {
+        /// The other field (dotted JSON path).
+        field: String,
+        /// The values that switch the rule off.
+        values: Vec<Value>,
+    },
+    /// When any of `fields` is non-empty (`*_with`).
+    With {
+        /// The other fields.
+        fields: Vec<String>,
+    },
+    /// When all of `fields` are non-empty (`*_with_all`).
+    WithAll {
+        /// The other fields.
+        fields: Vec<String>,
+    },
+    /// When any of `fields` is empty (`*_without`).
+    Without {
+        /// The other fields.
+        fields: Vec<String>,
+    },
+    /// When all of `fields` are empty (`*_without_all`).
+    WithoutAll {
+        /// The other fields.
+        fields: Vec<String>,
+    },
+    /// When `field` is accepted (`*_if_accepted`).
+    IfAccepted {
+        /// The other field.
+        field: String,
+    },
+    /// When `field` is declined (`*_if_declined`).
+    IfDeclined {
+        /// The other field.
+        field: String,
+    },
+}
+
+impl Condition {
+    /// Template sub-key (`"if"`, `"with_all"`, …); `None` for `Always`.
+    pub fn key(&self) -> Option<&'static str> {
+        match self {
+            Condition::Always => None,
+            Condition::If { .. } => Some("if"),
+            Condition::Unless { .. } => Some("unless"),
+            Condition::With { .. } => Some("with"),
+            Condition::WithAll { .. } => Some("with_all"),
+            Condition::Without { .. } => Some("without"),
+            Condition::WithoutAll { .. } => Some("without_all"),
+            Condition::IfAccepted { .. } => Some("if_accepted"),
+            Condition::IfDeclined { .. } => Some("if_declined"),
+        }
+    }
+
+    fn param(&self, name: &str) -> Option<Cow<'_, str>> {
+        use Condition::*;
+        match (self, name) {
+            (If { field, .. } | Unless { field, .. }, "field")
+            | (IfAccepted { field } | IfDeclined { field }, "field") => Some(Cow::Borrowed(field)),
+            (If { values, .. } | Unless { values, .. }, "values") => {
+                Some(Cow::Owned(join(values, display_value)))
+            }
+            (
+                With { fields } | WithAll { fields } | Without { fields } | WithoutAll { fields },
+                "fields",
+            ) => Some(Cow::Owned(fields.join(", "))),
+            _ => None,
+        }
+    }
+}
+
+/// The comparison of [`IssueCode::FieldCompare`] (`ObjectRules::same`, `gt`,
+/// `after`, …).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum CompareOp {
+    /// Equal to the other field.
+    Same,
+    /// Different from the other field.
+    Different,
+    /// Equal to `<field>_confirmation`.
+    Confirmed,
+    /// Numerically greater.
+    Gt,
+    /// Numerically greater or equal.
+    Gte,
+    /// Numerically less.
+    Lt,
+    /// Numerically less or equal.
+    Lte,
+    /// A later date / moment.
+    After,
+    /// The same or a later date / moment.
+    AfterOrEqual,
+    /// An earlier date / moment.
+    Before,
+    /// The same or an earlier date / moment.
+    BeforeOrEqual,
+    /// The same date / moment.
+    DateEquals,
+}
+
+impl CompareOp {
+    /// Stable snake_case key, the Laravel rule name (`"same"`, `"after_or_equal"`, …).
+    pub fn key(&self) -> &'static str {
+        match self {
+            CompareOp::Same => "same",
+            CompareOp::Different => "different",
+            CompareOp::Confirmed => "confirmed",
+            CompareOp::Gt => "gt",
+            CompareOp::Gte => "gte",
+            CompareOp::Lt => "lt",
+            CompareOp::Lte => "lte",
+            CompareOp::After => "after",
+            CompareOp::AfterOrEqual => "after_or_equal",
+            CompareOp::Before => "before",
+            CompareOp::BeforeOrEqual => "before_or_equal",
+            CompareOp::DateEquals => "date_equals",
+        }
+    }
+}
+
 /// Type of string validation that failed.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[non_exhaustive]
@@ -689,6 +829,54 @@ pub enum IssueCode {
         /// The missing value.
         value: Value,
     },
+    /// The field is empty but required ([`ObjectRules`](crate::object::ObjectRules)
+    /// `required_if`, `required_with`, …).
+    Required {
+        /// When the rule applies.
+        when: Condition,
+    },
+    /// The field must be empty (`prohibited*`).
+    Prohibited {
+        /// When the rule applies.
+        when: Condition,
+    },
+    /// The key must be present (`present*`; `null` counts as present).
+    Present {
+        /// When the rule applies.
+        when: Condition,
+    },
+    /// The key must be absent (Laravel's `missing*`).
+    MustBeMissing {
+        /// When the rule applies.
+        when: Condition,
+    },
+    /// The field is present but empty (`filled`).
+    Filled,
+    /// Not `"yes"`, `"on"`, `"1"`, `1`, `true` or `"true"` (`vld::accepted()`,
+    /// `accepted_if`).
+    Accepted {
+        /// When the rule applies.
+        when: Condition,
+    },
+    /// Not `"no"`, `"off"`, `"0"`, `0`, `false` or `"false"` (`vld::declined()`,
+    /// `declined_if`).
+    Declined {
+        /// When the rule applies.
+        when: Condition,
+    },
+    /// The field is present, so these `fields` must be empty (`prohibits`).
+    Prohibits {
+        /// The fields that must be empty.
+        fields: Vec<String>,
+    },
+    /// A comparison with another field failed (`same`, `confirmed`, `gt`,
+    /// `after`, …).
+    FieldCompare {
+        /// The comparison.
+        op: CompareOp,
+        /// The other field (dotted JSON path).
+        other: String,
+    },
     /// User-defined code.
     Custom {
         /// The user-defined code.
@@ -762,6 +950,15 @@ impl IssueCode {
             ParseError => "parse_error",
             ExcludedValue { .. } => "excluded_value",
             MissingItem { .. } => "missing_item",
+            Required { .. } => "required",
+            Prohibited { .. } => "prohibited",
+            Present { .. } => "present",
+            MustBeMissing { .. } => "must_be_missing",
+            Filled => "filled",
+            Accepted { .. } => "accepted",
+            Declined { .. } => "declined",
+            Prohibits { .. } => "prohibits",
+            FieldCompare { .. } => "field_compare",
             Custom { code } => code,
         }
     }
@@ -797,6 +994,13 @@ impl IssueCode {
             InvalidDate { kind } => ("invalid_date", Some(kind.key())),
             NotInPast { kind } => ("not_in_past", Some(kind.key())),
             NotInFuture { kind } => ("not_in_future", Some(kind.key())),
+            Required { when }
+            | Prohibited { when }
+            | Present { when }
+            | MustBeMissing { when }
+            | Accepted { when }
+            | Declined { when } => (self.key(), when.key()),
+            FieldCompare { op, .. } => ("field_compare", Some(op.key())),
             other => (other.key(), None),
         }
     }
@@ -882,6 +1086,18 @@ impl IssueCode {
                 Some(Cow::Owned(join(options, |o| format!("\"{}\"", o))))
             }
             (MissingItem { value }, "value") => Some(Cow::Owned(display_value(value))),
+            (
+                Required { when }
+                | Prohibited { when }
+                | Present { when }
+                | MustBeMissing { when }
+                | Accepted { when }
+                | Declined { when },
+                _,
+            ) => when.param(name),
+            (Prohibits { fields }, "fields") => Some(Cow::Owned(fields.join(", "))),
+            (FieldCompare { op, .. }, "op") => b(op.key()),
+            (FieldCompare { other, .. }, "other") => Some(Cow::Borrowed(other)),
             (InvalidDiscriminator { options }, "options") => {
                 Some(Cow::Owned(join(options, |o| o.to_string())))
             }
@@ -992,6 +1208,11 @@ const PARAM_NAMES: &[&str] = &[
     "divisor",
     "options",
     "value",
+    "field",
+    "fields",
+    "values",
+    "op",
+    "other",
     "start",
     "end",
     "base",
@@ -1108,6 +1329,43 @@ mod tests {
                 options: vec!["a".into()],
             },
             MissingItem { value: json!("a") },
+            Required {
+                when: Condition::If {
+                    field: "f".into(),
+                    values: vec![json!(1)],
+                },
+            },
+            Prohibited {
+                when: Condition::Always,
+            },
+            Present {
+                when: Condition::With {
+                    fields: vec!["a".into()],
+                },
+            },
+            MustBeMissing {
+                when: Condition::Unless {
+                    field: "f".into(),
+                    values: vec![json!("x")],
+                },
+            },
+            Filled,
+            Accepted {
+                when: Condition::Always,
+            },
+            Declined {
+                when: Condition::If {
+                    field: "f".into(),
+                    values: vec![json!(true)],
+                },
+            },
+            Prohibits {
+                fields: vec!["a".into()],
+            },
+            FieldCompare {
+                op: CompareOp::Gt,
+                other: "o".into(),
+            },
             Custom {
                 code: "mine".into(),
             },
@@ -1158,6 +1416,15 @@ mod tests {
                 | ParseError
                 | ExcludedValue { .. }
                 | MissingItem { .. }
+                | Required { .. }
+                | Prohibited { .. }
+                | Present { .. }
+                | MustBeMissing { .. }
+                | Filled
+                | Accepted { .. }
+                | Declined { .. }
+                | Prohibits { .. }
+                | FieldCompare { .. }
                 | Custom { .. } => {}
             }
         }

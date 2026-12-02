@@ -355,6 +355,41 @@ fn value_negations_become_notes() {
     );
 }
 
+/// Given a request object with cross-field rules on its declared fields
+/// When LLM schemas are built for every provider
+/// Then `x-rules` becomes one English sentence per rule in the object's
+/// description (OpenAI, Anthropic, Gemini), and stays as is for Generic.
+#[test]
+fn cross_field_rules_become_notes() {
+    let req = vld::object()
+        .field("country", vld::string())
+        .field_optional("vat_id", vld::string())
+        .field("min", vld::u32())
+        .field("max", vld::u32())
+        .rules(
+            vld::object_rules()
+                .required_if("vat_id", "country", ["DE"])
+                .gte("max", "min"),
+        );
+    for p in [
+        Provider::OpenAiStrict,
+        Provider::Anthropic,
+        Provider::Gemini,
+    ] {
+        let out = req.llm_schema(p).unwrap();
+        assert!(out.get("x-rules").is_none(), "{p:?}: {out}");
+        assert_eq!(
+            out["description"],
+            json!(
+                "`vat_id`: Required when `country` is DE; `max`: Must be greater than or equal to `min`"
+            ),
+            "{p:?}"
+        );
+    }
+    let generic = req.llm_schema(Provider::Generic).unwrap();
+    assert_eq!(generic["x-rules"].as_array().map(Vec::len), Some(2));
+}
+
 /// Given model replies in the usual shapes (raw JSON, a fenced block after
 /// prose, JSON inside prose with braces in strings, no JSON at all)
 /// When parsed with `parse_llm`

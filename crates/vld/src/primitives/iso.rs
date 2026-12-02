@@ -135,15 +135,12 @@ pub(crate) fn split_datetime(s: &str) -> Option<(String, Option<i32>)> {
 // ─────────────────── instants (fake bounds, date comparisons) ───────────────────
 
 /// Seconds since the Unix epoch (or of the day, for `time`) plus nanoseconds.
-#[cfg_attr(not(feature = "fake"), allow(dead_code))]
 pub(crate) type Instant = (i64, u32);
 
-#[cfg_attr(not(feature = "fake"), allow(dead_code))]
 pub(crate) const DAY: i64 = 86_400;
 
 /// Parse a `date` / `date-time` / `time` string; a date-time without an
 /// offset counts as UTC.
-#[cfg_attr(not(feature = "fake"), allow(dead_code))]
 pub(crate) fn instant(fmt: &str, s: &str) -> Option<Instant> {
     if !s.is_ascii() {
         return None;
@@ -178,7 +175,6 @@ pub(crate) fn instant(fmt: &str, s: &str) -> Option<Instant> {
 }
 
 /// Days since 1970-01-01 of a `YYYY-MM-DD` date.
-#[cfg_attr(not(feature = "fake"), allow(dead_code))]
 pub(crate) fn days(s: &str) -> Option<i64> {
     let b = s.as_bytes();
     if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
@@ -213,7 +209,6 @@ pub(crate) fn civil(z: i64) -> String {
 }
 
 /// `HH:MM[:SS[.frac]]` → (seconds of day, nanoseconds).
-#[cfg_attr(not(feature = "fake"), allow(dead_code))]
 pub(crate) fn time_of_day(s: &str) -> Option<Instant> {
     let mut parts = s.splitn(3, ':');
     let h: i64 = parts.next()?.parse().ok()?;

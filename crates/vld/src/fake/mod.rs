@@ -51,6 +51,7 @@
 mod constraints;
 mod dict;
 mod regex_gen;
+mod rules;
 
 use crate::prelude::VldParse;
 use dict::*;
@@ -2219,6 +2220,7 @@ impl<R: Rng> FakeGen<R> {
                 }
             }
         }
+        self.fit_rules(obj, &mut result);
 
         Value::Object(result)
     }

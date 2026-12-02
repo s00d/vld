@@ -1244,3 +1244,141 @@ fn pets_by_discriminator() {
         pairs(&[(".v", "invalid_discriminator")])
     );
 }
+
+/// Given a signup object with Laravel-style rules — `confirmed` password, terms that must be
+/// `vld::accepted()` (a checkbox `"on"`), a VAT id `required_if` the country is DE or FR, a
+/// nested `shipping.country` that must be the `same` as `country`, a coupon that `prohibits`
+/// a referral code — in `strict()` mode
+/// When complete, partial and contradictory sign-ups are parsed
+/// Then `password_confirmation` is not unrecognized, each broken rule is one issue at its
+/// target's path (after the field issues, both reported), with the Laravel family as code
+/// and the rule's English message; `extend` keeps the rules of both objects; the JSON Schema
+/// lists the rules in `x-rules` and the mentioned keys as `{}` properties.
+#[test]
+fn laravel_cross_field_rules() {
+    let signup = vld::object()
+        .field("email", vld::string().email())
+        .field("password", vld::string().min(8))
+        .field("terms", vld::accepted())
+        .field("country", vld::string().len(2))
+        .field_optional("vat_id", vld::string())
+        .field_optional("shipping", vld::object().field("country", vld::string()))
+        .field_optional("coupon", vld::string())
+        .field_optional("referral", vld::string())
+        .strict()
+        .rules(
+            vld::object_rules()
+                .confirmed("password")
+                .required_if("vat_id", "country", ["DE", "FR"])
+                .same("shipping.country", "country")
+                .prohibits("coupon", ["referral"]),
+        );
+    let ok = json!({
+        "email": "a@b.co", "password": "secret123", "password_confirmation": "secret123",
+        "terms": "on", "country": "DE", "vat_id": "DE123", "shipping": {"country": "DE"}
+    });
+    let out = signup.parse_value(&ok).unwrap();
+    assert_eq!(out["terms"], json!(true));
+    assert!(!out.contains_key("password_confirmation"));
+
+    let err = signup
+        .parse_value(&json!({
+            "email": "a@b.co", "password": "short", "password_confirmation": "other",
+            "terms": "no", "country": "FR", "vat_id": " ", "shipping": {"country": "DE"},
+            "coupon": "X", "referral": "Y"
+        }))
+        .unwrap_err();
+    assert_eq!(
+        issues(&err),
+        pairs(&[
+            (".password", "too_small"),
+            (".terms", "accepted"),
+            (".password", "field_compare"),
+            (".vat_id", "required"),
+            (".shipping.country", "field_compare"),
+            (".coupon", "prohibits"),
+        ])
+    );
+    let messages: Vec<&str> = err.issues[2..].iter().map(|i| i.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        [
+            "`password_confirmation` does not match",
+            "Required when `country` is DE, FR",
+            "Must match `country`",
+            "When present, referral must be empty",
+        ]
+    );
+    assert_eq!(err.issues[1].received, Some(json!("no")));
+    assert!(err.issues[2..].iter().all(|i| i.received.is_none()));
+
+    // A missing other field fails the comparison; an empty target skips it.
+    let err = signup
+        .parse_value(
+            &json!({"email": "a@b.co", "password": "secret123", "terms": 1, "country": "US"}),
+        )
+        .unwrap_err();
+    assert_eq!(issues(&err), pairs(&[(".password", "field_compare")]));
+
+    // `extend` appends the other object's rules.
+    let extra = vld::object().rules(vld::object_rules().required_with("phone", ["coupon"]));
+    let err = signup
+        .extend(extra)
+        .parse_value(&json!({
+            "email": "a@b.co", "password": "secret123", "password_confirmation": "secret123",
+            "terms": true, "country": "US", "coupon": "X"
+        }))
+        .unwrap_err();
+    assert_eq!(issues(&err), pairs(&[(".phone", "required")]));
+}
+
+/// Given a rules object
+/// When its JSON Schema is emitted
+/// Then `x-rules` has one entry per rule (`rule`, `field`, `other`, `values`, `fields`) and
+/// every mentioned top-level key that is not a field is an optional `{}` property.
+#[cfg(feature = "openapi")]
+#[test]
+fn cross_field_rules_in_json_schema() {
+    use vld::openapi::JsonSchema;
+    let schema = vld::object()
+        .field("password", vld::string())
+        .strict()
+        .rules(
+            vld::object_rules()
+                .confirmed("password")
+                .required_if("vat_id", "country", ["DE"])
+                .present_with("b.c", ["a"])
+                .filled("note"),
+        );
+    assert_eq!(
+        schema.json_schema(),
+        json!({
+            "type": "object",
+            "properties": {
+                "password": {"type": "string"},
+                "password_confirmation": {},
+                "vat_id": {},
+                "country": {},
+                "b": {},
+                "a": {},
+                "note": {}
+            },
+            "required": ["password"],
+            "additionalProperties": false,
+            "x-rules": [
+                {"rule": "confirmed", "field": "password", "other": "password_confirmation"},
+                {"rule": "required_if", "field": "vat_id", "other": "country", "values": ["DE"]},
+                {"rule": "present_with", "field": "b.c", "fields": ["a"]},
+                {"rule": "filled", "field": "note"}
+            ]
+        })
+    );
+    assert_eq!(
+        vld::accepted().json_schema(),
+        json!({"enum": [true, "true", 1, "1", "yes", "on"]})
+    );
+    assert_eq!(
+        vld::declined().json_schema(),
+        json!({"enum": [false, "false", 0, "0", "no", "off"]})
+    );
+}

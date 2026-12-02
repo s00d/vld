@@ -844,6 +844,18 @@ const KNOWN_DIVERGENCES: &[(&str, &str, bool, &str)] = &[
         false,
         "`x-minDigits` is a vld extension (not enforced)",
     ),
+    (
+        "object_rules",
+        r#"{"country":"DE"}"#,
+        false,
+        "cross-field rules are `x-rules`, a vld extension (not enforced)",
+    ),
+    (
+        "object_rules",
+        r#"{"country":"US","password":"a","password_confirmation":"b"}"#,
+        false,
+        "cross-field rules are `x-rules`, a vld extension (not enforced)",
+    ),
 ];
 
 fn cases() -> Vec<Case> {
@@ -1151,6 +1163,37 @@ fn cases() -> Vec<Case> {
                 json!([]),
                 json!([1, 2, 0]),
                 json!([0.0, 1, 2]),
+            ],
+        ),
+        case(
+            "object_rules",
+            vld::object()
+                .field("country", vld::string())
+                .field_optional("vat_id", vld::string())
+                .strict()
+                .rules(
+                    vld::object_rules()
+                        .required_if("vat_id", "country", ["DE"])
+                        .confirmed("password"),
+                ),
+            vec![
+                json!({"country": "DE", "vat_id": "X"}),
+                json!({"country": "DE"}),
+                json!({"country": "US", "password": "a", "password_confirmation": "a"}),
+                json!({"country": "US", "password": "a", "password_confirmation": "b"}),
+                json!({"country": "US", "other": 1}),
+            ],
+        ),
+        case(
+            "accepted",
+            vld::accepted(),
+            vec![
+                json!("on"),
+                json!(1),
+                json!(true),
+                json!("ON"),
+                json!(2),
+                json!(null),
             ],
         ),
         case(

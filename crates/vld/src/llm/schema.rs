@@ -225,6 +225,11 @@ impl Cx<'_> {
             require_all(out);
         }
 
+        // vld's cross-field rules: one English sentence per rule.
+        if let Some(r) = out.get("x-rules").filter(|r| !allowed(p, "x-rules", r)) {
+            notes.push(rules_note(r));
+            out.remove("x-rules");
+        }
         let keys: Vec<String> = out.keys().cloned().collect();
         for k in keys {
             if !allowed(p, &k, &out[&k]) {
@@ -448,6 +453,17 @@ fn contains_all_note(all_of: &Value) -> Option<String> {
         })
         .collect::<Option<Vec<_>>>()?;
     (!parts.is_empty()).then(|| parts.join("; "))
+}
+
+/// Description text for vld's `x-rules`: each rule's default English message
+/// at its field (`` `vat_id`: Required when `country` is DE ``).
+fn rules_note(rules: &Value) -> String {
+    crate::object::ObjectRules::from_json(rules)
+        .rules()
+        .iter()
+        .map(|r| format!("`{}`: {}", r.field, r.code().default_message()))
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
 /// A dropped keyword as description text: `min length 2`, `pattern ^a+$`.

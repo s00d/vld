@@ -147,3 +147,25 @@ fn password_never_appears_in_errors() {
         assert_eq!(js["minLength"], 16);
     }
 }
+
+/// Given a redacted password with a `confirmed` rule
+/// When the confirmation differs
+/// Then the rule issue has no `received` value and its message names only the
+/// confirmation field, so no error surface contains the secret.
+#[test]
+fn confirmed_rule_never_quotes_the_password() {
+    let signup = vld::object()
+        .field("password", vld::string().redact())
+        .rules(vld::object_rules().confirmed("password"));
+    let err = signup
+        .parse_value(&json!({"password": SECRET, "password_confirmation": "x"}))
+        .unwrap_err();
+    assert_eq!(err.issues.len(), 1);
+    assert_eq!(err.issues[0].path_string(), ".password");
+    assert_eq!(err.issues[0].received, None);
+    assert_eq!(
+        err.issues[0].message,
+        "`password_confirmation` does not match"
+    );
+    assert_secret_free(&err);
+}

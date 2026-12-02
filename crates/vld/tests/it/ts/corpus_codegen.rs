@@ -824,6 +824,50 @@ fn rows() -> Vec<(Value, Vec<(Target, Want)>)> {
                 (Zod, Has(r#"(o) => ["en"].every((k) => k in o)"#)),
             ],
         ),
+        // Laravel-style cross-field rules: a check at the target's path; mentioned keys are properties.
+        (
+            vld::object()
+                .field("password", vld::string())
+                .strict()
+                .rules(vld::object_rules().confirmed("password").required_if(
+                    "vat_id",
+                    "country",
+                    ["DE"],
+                ))
+                .json_schema(),
+            vec![
+                (Zod, Has("}).strict().refine((o) => {")),
+                (Zod, Has("password_confirmation: z.unknown().optional()")),
+                (
+                    Zod,
+                    Has(
+                        r#"return e(g("password")) || (q(g("password"), g("password_confirmation"))); }, { message: "`password_confirmation` does not match", path: ["password"] })"#,
+                    ),
+                ),
+                (
+                    Zod4,
+                    Has(r#"{ error: "Required when `country` is DE", path: ["vat_id"] })"#),
+                ),
+                (
+                    Zod,
+                    Has(r#"return !(g("country") === "DE") || !e(g("vat_id")); }"#),
+                ),
+                (Valibot, Has(r#"v.forward(v.check((o) => {"#)),
+                (
+                    Valibot,
+                    Ends(r#""Required when `country` is DE"), ["vat_id"]))"#),
+                ),
+            ],
+        ),
+        (
+            vld::accepted().json_schema(),
+            vec![(
+                Zod,
+                Eq(
+                    r#"z.union([z.literal(true), z.literal("true"), z.literal(1), z.literal("1"), z.literal("yes"), z.literal("on")])"#,
+                ),
+            )],
+        ),
         // Laravel-style number rules: `max_digits` is the bounds, `min_digits` a check.
         (
             vld::i32()

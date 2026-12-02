@@ -152,6 +152,65 @@ fn intersections_merge_constraints() {
     }
 }
 
+/// Given objects with Laravel-style cross-field rules (`x-rules`) and the
+/// `accepted` / `declined` schemas, when fakes are generated, then the
+/// repaired objects satisfy every rule.
+#[test]
+fn cross_field_rules() {
+    let rules = vld::object_rules;
+    table! {
+        "accepted" => vld::accepted(); "declined" => vld::declined();
+        "signup" => vld::object()
+            .field("country", vld::enumeration(&["DE", "US"]))
+            .field_optional("vat_id", vld::string().min(2))
+            .field("password", vld::string().min(8))
+            .strict()
+            .rules(rules().required_if("vat_id", "country", ["DE"]).confirmed("password"));
+        "presence" => vld::object().passthrough().rules(
+            rules()
+                .required_with("a", ["b"])
+                .required_without_all("c", ["a", "d"])
+                .prohibited_unless("d", "b", [true])
+                .present_if("e", "c", [1])
+                .missing_with_all("f", ["a", "c"])
+                .filled("g"),
+        );
+        "prohibits" => vld::object()
+            .field_optional("card", vld::string())
+            .field_optional("iban", vld::string())
+            .rules(rules().prohibits("card", ["iban"]));
+        "acceptance" => vld::object()
+            .field_optional("newsletter", vld::boolean())
+            .field_optional("email", vld::string().email())
+            .field_optional("terms", vld::enumeration(&["yes", "no"]))
+            .field_optional("gdpr", vld::u8())
+            .rules(
+                rules()
+                    .required_if_accepted("email", "newsletter")
+                    .accepted_if("terms", "newsletter", [true])
+                    .declined_if("gdpr", "newsletter", [false]),
+            );
+        "compare" => vld::object()
+            .field("min", vld::u8())
+            .field("max", vld::u8())
+            .field("start", vld::string().iso_date())
+            .field("end", vld::string().iso_date())
+            .field("a", vld::boolean())
+            .field("b", vld::boolean())
+            .rules(
+                rules()
+                    .gt("max", "min")
+                    .after_or_equal("end", "start")
+                    .before("start", "end")
+                    .different("a", "b"),
+            );
+        "nested_same" => vld::object()
+            .field("shipping", vld::object().field("country", vld::string().min(2)))
+            .field_optional("billing", vld::object().field_optional("country", vld::string()))
+            .rules(rules().same("billing.country", "shipping.country"));
+    }
+}
+
 /// Given dates, date-times and times with bounds, `x-past` / `x-future`, when
 /// fakes are generated, then each lies inside its bounds.
 #[test]

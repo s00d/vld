@@ -12,6 +12,8 @@ struct Case {
     zod4: String,
     valibot: String,
     samples: Vec<(Value, bool)>,
+    /// Compare the issue paths too (sorted, distinct), when the sample fails.
+    paths: Option<Vec<Vec<String>>>,
 }
 
 fn case<S>(schema: S, samples: Vec<Value>) -> Case
@@ -29,7 +31,40 @@ where
                 (s, ok)
             })
             .collect(),
+        paths: None,
     }
+}
+
+/// [`case`] that also compares the issue paths (cross-field rules report at
+/// the target field).
+fn case_with_paths<S>(schema: S, samples: Vec<Value>) -> Case
+where
+    S: VldSchema + vld::openapi::JsonSchema,
+{
+    let paths = samples
+        .iter()
+        .map(|s| {
+            let mut p: Vec<String> = schema
+                .parse_value(s)
+                .err()
+                .into_iter()
+                .flat_map(|e| e.issues)
+                .map(|i| i.path_string())
+                .collect();
+            p.sort();
+            p.dedup();
+            p
+        })
+        .collect();
+    Case {
+        paths: Some(paths),
+        ..case(schema, samples)
+    }
+}
+
+/// A passthrough object with only `rules`: every key is `{}` (any value).
+fn rules_case(rules: vld::object::ObjectRules, samples: Vec<Value>) -> Case {
+    case_with_paths(vld::object().passthrough().rules(rules), samples)
 }
 
 fn node_cases() -> Vec<Case> {
@@ -473,6 +508,7 @@ fn node_cases() -> Vec<Case> {
             zod: <Shape as vld::ts::ToZod>::to_zod(),
             zod4: <Shape as vld::ts::ToZod4>::to_zod4(),
             valibot: <Shape as vld::ts::ToValibot>::to_valibot(),
+            paths: None,
             samples: shape_samples()
                 .into_iter()
                 .map(|s| {
@@ -481,6 +517,134 @@ fn node_cases() -> Vec<Case> {
                 })
                 .collect(),
         },
+        case_with_paths(
+            vld::object()
+                .field("country", vld::string())
+                .field_optional("vat_id", vld::string())
+                .field("password", vld::string())
+                .strict()
+                .rules(
+                    vld::object_rules()
+                        .required_if("vat_id", "country", ["DE", "FR"])
+                        .confirmed("password"),
+                ),
+            vec![
+                json!({"country": "DE", "vat_id": "X1", "password": "a", "password_confirmation": "a"}),
+                json!({"country": "DE", "password": "a", "password_confirmation": "a"}),
+                json!({"country": "US", "password": "a", "password_confirmation": "a"}),
+                json!({"country": "US", "password": "a", "password_confirmation": "b"}),
+                json!({"country": "US", "password": "a"}),
+                json!({"country": "FR", "vat_id": "  ", "password": "a", "password_confirmation": "a"}),
+                json!({"country": "US", "password": ""}),
+            ],
+        ),
+        rules_case(
+            vld::object_rules()
+                .required_with("a", ["b", "c"])
+                .prohibited_unless("d", "b", [true])
+                .filled("e"),
+            vec![
+                json!({}),
+                json!({"b": 1}),
+                json!({"b": 1, "a": "x"}),
+                json!({"c": [], "d": 1}),
+                json!({"b": "on", "a": [0], "d": 1}),
+                json!({"b": true, "a": {"k": 1}, "d": {}}),
+                json!({"a": {}, "b": 1}),
+                json!({"e": "  "}),
+                json!({"e": null}),
+                json!({"e": 0}),
+            ],
+        ),
+        rules_case(
+            vld::object_rules()
+                .present_if("a", "b", [json!(1), json!("x")])
+                .missing_with_all("c", ["b", "d"])
+                .prohibits("e", ["a"]),
+            vec![
+                json!({}),
+                json!({"b": "1"}),
+                json!({"b": 1.0, "a": null}),
+                json!({"b": "x"}),
+                json!({"b": 2, "d": 1, "c": null}),
+                json!({"b": 2, "d": 1}),
+                json!({"e": 1, "a": null}),
+                json!({"e": 1, "a": 0, "b": 0}),
+                json!({"e": "", "a": 0, "b": 0}),
+            ],
+        ),
+        rules_case(
+            vld::object_rules()
+                .required_without_all("a", ["b", "c"])
+                .accepted_if("d", "b", [false])
+                .declined_if("e", "c", [Value::Null])
+                .required_if_accepted("f", "a"),
+            vec![
+                json!({"a": 1, "c": 1}),
+                json!({"b": 1, "c": 1}),
+                json!({"c": 1}),
+                json!({"b": "0", "d": "on", "c": 1}),
+                json!({"b": "off", "d": "nope", "c": 1}),
+                json!({"a": "yes", "c": 1, "f": "x"}),
+                json!({"a": "yes", "c": 1}),
+                json!({"a": 2, "e": "no"}),
+                json!({"a": 2, "e": "yes"}),
+                json!({"a": 2, "c": null, "e": 0}),
+            ],
+        ),
+        rules_case(
+            vld::object_rules()
+                .gt("max", "min")
+                .different("a", "b")
+                .after_or_equal("end", "start")
+                .same("shipping.country", "billing.country"),
+            vec![
+                json!({}),
+                json!({"max": 2, "min": 1}),
+                json!({"max": "2.5", "min": 2}),
+                json!({"max": 1, "min": 1}),
+                json!({"max": 2}),
+                json!({"max": "02", "min": 1}),
+                json!({"a": 1, "b": 1.0}),
+                json!({"a": 1, "b": "1"}),
+                json!({"a": 1}),
+                json!({"end": "2024-01-02", "start": "2024-01-01T23:00:00-02:00"}),
+                json!({"end": "2024-01-02", "start": "2024-01-01T23:00:00+02:00"}),
+                json!({"end": "2024-01-01T10:00:00Z", "start": "2024-01-01T12:00:00+02:00"}),
+                json!({"end": "2024-02-30", "start": "2024-01-01"}),
+                json!({"end": "2024-13-01", "start": "2024-01-01"}),
+                json!({"end": 10, "start": 9}),
+                json!({"end": 10, "start": "2024-01-01"}),
+                json!({"shipping": {"country": "DE"}, "billing": {"country": "DE"}}),
+                json!({"shipping": {"country": "DE"}, "billing": "DE"}),
+                json!({"shipping": {"country": ""}}),
+            ],
+        ),
+        case(
+            vld::accepted(),
+            vec![
+                json!("on"),
+                json!("yes"),
+                json!(1),
+                json!(true),
+                json!("true"),
+                json!("1"),
+                json!("no"),
+                json!(false),
+                json!(2),
+                json!("ON"),
+            ],
+        ),
+        case(
+            vld::declined(),
+            vec![
+                json!("off"),
+                json!(0),
+                json!(false),
+                json!("yes"),
+                json!(null),
+            ],
+        ),
         case(
             vld::array(vld::number()).len(3),
             vec![json!([1, 2, 3]), json!([1, 2]), json!([1, 2, 3, 4])],
@@ -516,7 +680,12 @@ fn generated_code_agrees_with_vld_under_node() {
          let bad = 0;\nconst cases = [\n",
     );
     for c in &cases {
-        let samples: Vec<Value> = c.samples.iter().map(|(s, ok)| json!([s, ok])).collect();
+        let samples: Vec<Value> = c
+            .samples
+            .iter()
+            .enumerate()
+            .map(|(i, (s, ok))| json!([s, ok, c.paths.as_ref().map(|p| &p[i])]))
+            .collect();
         js.push_str(&format!(
             "  [{}, (z) => {}, (z) => {}, (v) => {}, {}],\n",
             serde_json::to_string(&c.zod).unwrap(),
@@ -531,10 +700,15 @@ fn generated_code_agrees_with_vld_under_node() {
          for (const [name, z3f, z4f, vf, samples] of cases) {\n\
          \x20 let s3, s4, sv;\n\
          \x20 try { s3 = z3f(z3); s4 = z4f(z4); sv = v && vf(v); } catch (e) { bad++; console.log('THROWS', name, String(e)); continue; }\n\
-         \x20 for (const [s, ok] of samples) {\n\
-         \x20   const o3 = s3.safeParse(s).success, o4 = s4.safeParse(s).success;\n\
-         \x20   const ov = v ? v.safeParse(sv, s).success : ok;\n\
-         \x20   if (o3 !== ok || o4 !== ok || ov !== ok) { bad++; console.log('MISMATCH', name, JSON.stringify(s), 'vld', ok, 'zod3', o3, 'zod4', o4, 'valibot', ov); }\n\
+         \x20 for (const [s, ok, paths] of samples) {\n\
+         \x20   const r3 = s3.safeParse(s), r4 = s4.safeParse(s), rv = v ? v.safeParse(sv, s) : null;\n\
+         \x20   const o3 = r3.success, o4 = r4.success, ov = rv ? rv.success : ok;\n\
+         \x20   if (o3 !== ok || o4 !== ok || ov !== ok) { bad++; console.log('MISMATCH', name, JSON.stringify(s), 'vld', ok, 'zod3', o3, 'zod4', o4, 'valibot', ov); continue; }\n\
+         \x20   if (ok || !paths) continue;\n\
+         \x20   const fmt = (ps) => [...new Set(ps.map((p) => p.map((k) => typeof k === 'number' ? `[${k}]` : `.${k}`).join('')))].sort();\n\
+         \x20   const got = [['zod3', fmt(r3.error.issues.map((i) => i.path))], ['zod4', fmt(r4.error.issues.map((i) => i.path))]];\n\
+         \x20   if (rv) got.push(['valibot', fmt(rv.issues.map((i) => (i.path ?? []).map((p) => p.key)))]);\n\
+         \x20   for (const [lib, ps] of got) if (JSON.stringify(ps) !== JSON.stringify(paths)) { bad++; console.log('PATHS', lib, JSON.stringify(s), 'vld', JSON.stringify(paths), lib, JSON.stringify(ps)); }\n\
          \x20 }\n\
          }\n\
          console.log('cases', cases.length, 'mismatches', bad);\n\

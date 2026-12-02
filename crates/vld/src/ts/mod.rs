@@ -48,6 +48,8 @@
 
 use serde_json::Value;
 
+mod rules;
+
 /// Convert a vld schema instance directly to Zod.
 ///
 /// This is the high-level API for users who work with `vld` schemas and do not
@@ -536,6 +538,8 @@ enum Act {
     Plain(String),
     /// `(fn, message)`.
     Check(String, String),
+    /// `(fn, message, path)`: an object check reported at `path` (vld's `x-rules`).
+    CheckAt(String, String, Vec<String>),
     /// A `/* … */` note on the base expression (something not expressible in JS).
     Note(String),
 }
@@ -967,6 +971,24 @@ impl Target {
                     Zod4 => format!("refine({}, {{ error: {} }})", f, js_str(&msg)),
                     Valibot => format!("check({}, {})", f, js_str(&msg)),
                 }),
+                Act::CheckAt(f, msg, path) => {
+                    let path = Value::from(path);
+                    checks.push(match self {
+                        Zod => format!(
+                            "refine({}, {{ message: {}, path: {} }})",
+                            f,
+                            js_str(&msg),
+                            path
+                        ),
+                        Zod4 => format!(
+                            "refine({}, {{ error: {}, path: {} }})",
+                            f,
+                            js_str(&msg),
+                            path
+                        ),
+                        Valibot => format!("forward(v.check({}, {}), {})", f, js_str(&msg), path),
+                    })
+                }
                 Act::Note(n) => {
                     base.push_str(&format!(" /* {} */", n.replace("*/", "*\\/")));
                 }
@@ -1578,6 +1600,9 @@ fn constraint_acts(t: Target, ty: &str, schema: &Value, format_in_base: bool) ->
                     &format!("(o) => {}.every((k) => k in o)", Value::Array(keys.clone())),
                     &format!("Must have the keys {}", Value::Array(keys.clone())),
                 ));
+            }
+            if let Some(rules) = schema.get("x-rules") {
+                acts.extend(rules::rule_acts(rules));
             }
             for (key, op, valibot) in [
                 ("minProperties", ">=", "minEntries"),

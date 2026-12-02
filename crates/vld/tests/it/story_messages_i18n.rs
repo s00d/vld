@@ -13,8 +13,8 @@ use serde_json::json;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use vld::error::{
-    DateKind, FileTypeKind, FormatKind, IssueCode, PathSegment, SizeOrigin, StringValidation,
-    ValidationIssue, VldError,
+    CompareOp, Condition, DateKind, FileTypeKind, FormatKind, IssueCode, PathSegment, SizeOrigin,
+    StringValidation, ValidationIssue, VldError,
 };
 #[cfg(feature = "i18n")]
 use vld::i18n::translator;
@@ -468,6 +468,30 @@ fn shipped_languages() {
         de(&req.parse_value(&json!({"a": null})).unwrap_err()),
         "Pflichtfeld fehlt"
     );
+
+    // Cross-field rules: the condition and the other field are rendered in every language.
+    let rules = vld::object().rules(
+        vld::object_rules()
+            .required_if("vat_id", "country", ["DE", "AT"])
+            .same("email2", "email"),
+    );
+    let err = rules
+        .parse_value(&json!({"country": "AT", "email": "a@b.co", "email2": "x"}))
+        .unwrap_err();
+    assert_eq!(
+        messages(&translate_error(&err, &translator("ru"))),
+        [
+            "Обязательно, если `country` равно DE, AT",
+            "Должно совпадать с `email`"
+        ]
+    );
+    assert_eq!(
+        messages(&translate_error(&err, &translator("de"))),
+        [
+            "Erforderlich, wenn `country` DE, AT ist",
+            "Muss mit `email` übereinstimmen"
+        ]
+    );
 }
 
 /// One code of every kind vld produces.
@@ -567,6 +591,37 @@ fn sample_codes() -> Vec<IssueCode> {
             options: vec!["a".into()],
         },
         MissingItem { value: json!("a") },
+        Required {
+            when: Condition::If {
+                field: "country".into(),
+                values: vec![json!("DE")],
+            },
+        },
+        Prohibited {
+            when: Condition::Always,
+        },
+        Present {
+            when: Condition::With {
+                fields: vec!["a".into()],
+            },
+        },
+        MustBeMissing {
+            when: Condition::Always,
+        },
+        Filled,
+        Accepted {
+            when: Condition::Always,
+        },
+        Declined {
+            when: Condition::Always,
+        },
+        Prohibits {
+            fields: vec!["a".into()],
+        },
+        FieldCompare {
+            op: CompareOp::Same,
+            other: "b".into(),
+        },
         Custom {
             code: "mine".into(),
         },
@@ -735,6 +790,50 @@ fn candidate_keys() -> Vec<String> {
             .iter()
             .map(|f| format!("invalid_format.{}", f.key())),
     );
+    // Object rules: only the conditions Laravel has for each family.
+    let laravel = [
+        (
+            "required",
+            &[
+                "if",
+                "unless",
+                "with",
+                "with_all",
+                "without",
+                "without_all",
+                "if_accepted",
+                "if_declined",
+            ][..],
+        ),
+        (
+            "prohibited",
+            &["if", "unless", "if_accepted", "if_declined"][..],
+        ),
+        ("present", &["if", "unless", "with", "with_all"][..]),
+        ("must_be_missing", &["if", "unless", "with", "with_all"][..]),
+        ("accepted", &["if"][..]),
+        ("declined", &["if"][..]),
+    ];
+    for (base, conds) in laravel {
+        keys.push(base.to_string());
+        keys.extend(conds.iter().map(|c| format!("{base}.{c}")));
+    }
+    for op in [
+        CompareOp::Same,
+        CompareOp::Different,
+        CompareOp::Confirmed,
+        CompareOp::Gt,
+        CompareOp::Gte,
+        CompareOp::Lt,
+        CompareOp::Lte,
+        CompareOp::After,
+        CompareOp::AfterOrEqual,
+        CompareOp::Before,
+        CompareOp::BeforeOrEqual,
+        CompareOp::DateEquals,
+    ] {
+        keys.push(format!("field_compare.{}", op.key()));
+    }
     for base in ["invalid_date", "not_in_past", "not_in_future"] {
         for k in [DateKind::Date, DateKind::DateTime, DateKind::Time] {
             keys.push(format!("{base}.{}", k.key()));
