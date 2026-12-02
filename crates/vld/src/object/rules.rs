@@ -105,10 +105,14 @@ pub(crate) struct Rule {
 ///
 /// - **empty**: absent, `null`, a string that is blank after trimming, `[]`
 ///   or `{}`.
-/// - `*_if` / `*_unless` **values** match loosely: JSON equality (`1 == 1.0`);
-///   `true` also matches `"true"`, `"on"`, `"1"`, `1`; `false` matches
-///   `"false"`, `"off"`, `"0"`, `0`; a number matches a string that parses to
-///   it (and the reverse); `null` matches absent and `null`.
+/// - `*_if` / `*_unless` **values** match loosely, the same in both
+///   directions: JSON equality (`1 == 1.0`); a boolean on either side
+///   matches its words (`true`: `"true"`, `"on"`, `"1"`, `1`; `false`:
+///   `"false"`, `"off"`, `"0"`, `0`); a number matches numeric text of its
+///   value; `null` matches absent and `null`.
+/// - **numeric text** is PHP's `is_numeric`: optional surrounding whitespace
+///   and sign, digits with an optional fraction, an optional exponent
+///   (`"10.50"`, `"007"`, `"1e3"`, `" 2 "`); `"0x1A"`, `"inf"` are not.
 /// - **accepted**: `"yes"`, `"on"`, `"1"`, `1`, `true`, `"true"`;
 ///   **declined**: `"no"`, `"off"`, `"0"`, `0`, `false`, `"false"`.
 /// - Presence rules (`required*`, `prohibited*`, `present*`, `missing*`,
@@ -116,8 +120,17 @@ pub(crate) struct Rule {
 ///   Comparisons (`same`, `different`, `confirmed`, `gt`…, `after`…) run only
 ///   when the target is non-empty and fail when the other field is absent or
 ///   not comparable.
+/// - `present_with*` / `missing_with*` look at the other keys' presence
+///   (`null` and `""` count as present); the other `*_with*` rules at
+///   whether they are non-empty.
+/// - `same` / `confirmed` / `different` compare as submitted text: numbers
+///   by value, a number equals numeric text of its value (`12345678` and
+///   `"12345678"`, as a form value coerced by
+///   [`parse_coerced`](crate::schema::parse_coerced) next to one that was
+///   not), other scalars by their text (`true` and `"true"`), arrays and
+///   objects item by item.
 /// - `gt` / `gte` / `lt` / `lte` compare numbers (JSON numbers or numeric
-///   strings); `after` / `before` / `date_equals` compare ISO dates and
+///   text); `after` / `before` / `date_equals` compare ISO dates and
 ///   date-times as moments (offset applied, no offset = UTC, a date = its
 ///   00:00 UTC) or two JSON numbers.
 ///
@@ -603,12 +616,18 @@ impl Rule {
                 (!compare(op, target, get(&self.other))).then(|| self.code())
             }
             Check::Presence(p) => {
+                // `present_with` / `missing_with` look at key presence, the
+                // other `*_with` rules at non-empty values (Laravel).
+                let given = |f: &String| match p {
+                    Present | Missing => get(f).is_some(),
+                    _ => !is_empty(get(f)),
+                };
                 let applies = match self.spec.when {
                     When::Always => true,
                     When::If => self.values.iter().any(|v| matches(get(&self.other), v)),
                     When::Unless => !self.values.iter().any(|v| matches(get(&self.other), v)),
-                    When::With => self.fields.iter().any(|f| !is_empty(get(f))),
-                    When::WithAll => self.fields.iter().all(|f| !is_empty(get(f))),
+                    When::With => self.fields.iter().any(given),
+                    When::WithAll => self.fields.iter().all(given),
                     When::Without => self.fields.iter().any(|f| is_empty(get(f))),
                     When::WithoutAll => self.fields.iter().all(|f| is_empty(get(f))),
                     When::IfAccepted => get(&self.other).is_some_and(accepted),
@@ -692,7 +711,10 @@ pub(crate) fn declined(v: &Value) -> bool {
     }
 }
 
-/// Loose match of `actual` against one `*_if` / `*_unless` value.
+/// Loose match of `actual` against one `*_if` / `*_unless` value, the same
+/// in both directions: JSON equality; a boolean on either side against its
+/// words (`true`: `"true"`, `"on"`, `"1"`, `1`); a number against numeric
+/// text.
 fn matches(actual: Option<&Value>, expected: &Value) -> bool {
     let Some(a) = actual else {
         return expected.is_null();
@@ -701,21 +723,34 @@ fn matches(actual: Option<&Value>, expected: &Value) -> bool {
         return true;
     }
     match (a, expected) {
-        (_, Value::Bool(true)) => {
-            matches!(a, Value::String(s) if matches!(s.as_str(), "true" | "on" | "1"))
-                || matches!(a, Value::Number(n) if crate::primitives::exact_int(n) == Some(1))
-        }
-        (_, Value::Bool(false)) => {
-            matches!(a, Value::String(s) if matches!(s.as_str(), "false" | "off" | "0"))
-                || matches!(a, Value::Number(n) if crate::primitives::exact_int(n) == Some(0))
+        (Value::Bool(_), _) | (_, Value::Bool(_)) => {
+            bool_like(a).is_some() && bool_like(a) == bool_like(expected)
         }
         (Value::String(s), Value::Number(n)) | (Value::Number(n), Value::String(s)) => {
-            match (parse_num(s), Num::of(n)) {
+            match (numeric_text(s), Num::of(n)) {
                 (Some(x), Some(y)) => x.cmp(y) == Some(Ordering::Equal),
                 _ => false,
             }
         }
         _ => false,
+    }
+}
+
+/// A boolean, or a value standing for one in a `*_if` match.
+fn bool_like(v: &Value) -> Option<bool> {
+    match v {
+        Value::Bool(b) => Some(*b),
+        Value::String(s) => match s.as_str() {
+            "true" | "on" | "1" => Some(true),
+            "false" | "off" | "0" => Some(false),
+            _ => None,
+        },
+        Value::Number(n) => match crate::primitives::exact_int(n) {
+            Some(1) => Some(true),
+            Some(0) => Some(false),
+            _ => None,
+        },
+        _ => None,
     }
 }
 
@@ -748,26 +783,86 @@ impl Num {
     }
 }
 
-/// A `*_if` value written as text: an integer, else a finite float.
-fn parse_num(s: &str) -> Option<Num> {
-    s.parse::<i128>().map(Num::Int).ok().or_else(|| {
-        s.parse::<f64>()
+/// Numeric text as PHP's `is_numeric` reads it: optional surrounding
+/// whitespace and sign, digits with an optional fraction (`"10.50"`,
+/// `"007"`, `".5"`, `"5."`), an optional exponent (`"1e3"`); an integer is
+/// exact, anything else a finite float. `"inf"`, `"0x1A"`, `"1_000"` are not
+/// numeric.
+fn numeric_text(s: &str) -> Option<Num> {
+    let t = s.trim_matches(|c: char| matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0b' | '\x0c'));
+    let b = t.strip_prefix(['+', '-']).unwrap_or(t).as_bytes();
+    let digits = |from: usize| from + b[from..].iter().take_while(|c| c.is_ascii_digit()).count();
+    let mut i = digits(0);
+    let mut count = i;
+    if b.get(i) == Some(&b'.') {
+        let end = digits(i + 1);
+        count += end - i - 1;
+        i = end;
+    }
+    if count == 0 {
+        return None;
+    }
+    if matches!(b.get(i), Some(b'e' | b'E')) {
+        let start = i + 1 + usize::from(matches!(b.get(i + 1), Some(b'+' | b'-')));
+        i = digits(start);
+        if i == start {
+            return None;
+        }
+    }
+    if i != b.len() {
+        return None;
+    }
+    t.parse::<i128>().map(Num::Int).ok().or_else(|| {
+        t.parse::<f64>()
             .ok()
             .filter(|f| f.is_finite())
             .map(Num::Float)
     })
 }
 
-/// A JSON number, or a string that [`coerce_text`](crate::schema::coerce_text)
-/// turns into one (lossless text only: `"42"`, `"-0.5"`).
+/// Whether `s` is [numeric text](numeric_text).
+#[cfg_attr(not(feature = "ts"), allow(dead_code))]
+pub(crate) fn is_numeric_text(s: &str) -> bool {
+    numeric_text(s).is_some()
+}
+
+/// A JSON number, or [numeric text](numeric_text).
 fn numeric(v: &Value) -> Option<Num> {
     match v {
         Value::Number(n) => Num::of(n),
-        Value::String(s) => match crate::schema::coerce_text(s) {
-            Value::Number(n) => Num::of(&n),
-            _ => None,
-        },
+        Value::String(s) => numeric_text(s),
         _ => None,
+    }
+}
+
+/// `same` / `confirmed` / `different` equality, as PHP compares submitted
+/// text, for values that may have been coerced from it: two numbers by
+/// value, a number and a string when the string is numeric text of that
+/// value (`12345678` equals `"12345678"`), other scalars by their text
+/// (`true` equals `"true"`), `null` only `null`, arrays and objects item by
+/// item.
+fn loose_eq(a: &Value, b: &Value) -> bool {
+    let num_eq = |x: Option<Num>, y: Option<Num>| {
+        x.zip(y).and_then(|(x, y)| x.cmp(y)) == Some(Ordering::Equal)
+    };
+    let text = |v: &Value| match v {
+        Value::String(s) => Some(s.clone()),
+        Value::Bool(b) => Some(b.to_string()),
+        _ => None,
+    };
+    match (a, b) {
+        (Value::Null, Value::Null) => true,
+        (Value::Array(x), Value::Array(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(a, b)| loose_eq(a, b))
+        }
+        (Value::Object(x), Value::Object(y)) => {
+            x.len() == y.len()
+                && x.iter()
+                    .all(|(k, v)| y.get(k).is_some_and(|w| loose_eq(v, w)))
+        }
+        (Value::Number(_), Value::Number(_) | Value::String(_))
+        | (Value::String(_), Value::Number(_)) => num_eq(numeric(a), numeric(b)),
+        _ => text(a).is_some_and(|x| Some(x) == text(b)),
     }
 }
 
@@ -798,8 +893,8 @@ fn compare(op: CompareOp, target: &Value, other: Option<&Value>) -> bool {
     let date = || moment(target, other);
     use Ordering::*;
     match op {
-        Op::Same | Op::Confirmed => crate::primitives::json_eq(target, other),
-        Op::Different => !crate::primitives::json_eq(target, other),
+        Op::Same | Op::Confirmed => loose_eq(target, other),
+        Op::Different => !loose_eq(target, other),
         Op::Gt => num() == Some(Greater),
         Op::Gte => matches!(num(), Some(Greater | Equal)),
         Op::Lt => num() == Some(Less),

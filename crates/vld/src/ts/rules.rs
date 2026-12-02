@@ -18,12 +18,18 @@ const LOOKUP: &str = "const g = (p) => p.split(\".\").reduce((v, k) => (v !== nu
 const EMPTY: &str = "const e = (v) => v === undefined || v === null || (typeof v === \"string\" && v.trim() === \"\") || (Array.isArray(v) ? v.length === 0 : typeof v === \"object\" && Object.keys(v).length === 0);";
 const ACCEPTED: &str = "[\"yes\", \"on\", \"1\", \"true\", true, 1]";
 const DECLINED: &str = "[\"no\", \"off\", \"0\", \"false\", false, 0]";
-/// A JSON number or a lossless numeric string (`schema::coerce_text`), else `NaN`.
-const NUM: &str = "const n = (v) => typeof v === \"number\" ? v : typeof v === \"string\" && /^-?(0|[1-9]\\d*)(\\.\\d+)?$/.test(v) && String(Number(v)) === v ? Number(v) : NaN;";
+/// Numeric text as in `ObjectRules` (PHP's `is_numeric`).
+const NUM_RE: &str =
+    "/^[ \\t\\n\\r\\v\\f]*[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?[ \\t\\n\\r\\v\\f]*$/";
+/// A JSON number or numeric text, else `NaN`.
+const NUM: &str = "const n = (v) => typeof v === \"number\" ? v : typeof v === \"string\" && /^[ \\t\\n\\r\\v\\f]*[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?[ \\t\\n\\r\\v\\f]*$/.test(v) ? Number(v) : NaN;";
 /// Two numbers as is, else two ISO dates / date-times as epoch milliseconds
 /// (a date at 00:00 UTC, no offset = UTC), else `NaN`.
 const MOMENTS: &str = "const d = (a, b) => { const t = (v) => { const r = typeof v === \"string\" && /^(\\d{4}-\\d{2}-\\d{2})(?:[Tt](\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?)([Zz]|[+-]\\d{2}:\\d{2})?)?$/.exec(v); const k = r && new Date(r[1] + \"T00:00:00Z\"); return k && !isNaN(k) && k.toISOString().slice(0, 10) === r[1] ? Date.parse(r[1] + \"T\" + (r[2] ? r[2].slice(0, 12) : \"00:00:00\") + (r[3] && r[3].length === 6 ? r[3] : \"Z\")) : NaN; }; return typeof a === \"number\" && typeof b === \"number\" ? [a, b] : [t(a), t(b)]; };";
-const EQ: &str = "const q = (a, b) => JSON.stringify(a) === JSON.stringify(b);";
+/// `same` / `different` equality: numbers by value, a number and numeric
+/// text by value, other scalars by their text, arrays and objects item by
+/// item.
+const EQ: &str = "const q = (a, b) => Array.isArray(a) || Array.isArray(b) ? Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => q(x, b[i])) : a !== null && typeof a === \"object\" || b !== null && typeof b === \"object\" ? a !== null && b !== null && typeof a === \"object\" && typeof b === \"object\" && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => Object.hasOwn(b, k) && q(a[k], b[k])) : a === null || b === null || a === undefined || b === undefined ? a === b : typeof a === \"number\" || typeof b === \"number\" ? typeof a !== \"boolean\" && typeof b !== \"boolean\" && [a, b].every((v) => typeof v === \"number\" || /^[ \\t\\n\\r\\v\\f]*[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?[ \\t\\n\\r\\v\\f]*$/.test(v)) && Number(a) === Number(b) : String(a) === String(b);";
 
 /// One `CheckAt` per rule of an `x-rules` array.
 pub(super) fn rule_acts(x_rules: &Value) -> Vec<Act> {
@@ -92,6 +98,20 @@ fn predicate(r: &Rule) -> (String, Vec<&'static str>) {
                         format!("!{any}")
                     }
                 }
+                // `present_with` / `missing_with`: key presence.
+                When::With | When::WithAll
+                    if matches!(p, Presence::Present | Presence::Missing) =>
+                {
+                    let given = |p: &str| format!("{} !== undefined", get(p));
+                    all(
+                        &given,
+                        if r.spec.when == When::With {
+                            " || "
+                        } else {
+                            " && "
+                        },
+                    )
+                }
                 When::With => all(&filled, " || "),
                 When::WithAll => all(&filled, " && "),
                 When::Without => all(&empty, " || "),
@@ -123,21 +143,42 @@ fn js_op(op: CompareOp) -> &'static str {
     }
 }
 
-/// JS for "`a` loosely matches the `*_if` value `v`" (see `ObjectRules`).
+/// JS for "`a` loosely matches the `*_if` value `v`" (see `ObjectRules`):
+/// the same in both directions.
 fn matches(a: &str, v: &Value) -> String {
+    let as_bool = |b: bool| format!("{a} === {b}");
     match v {
         Value::Null => format!("{a} == null"),
         Value::Bool(true) => format!("[\"true\", \"on\", \"1\", true, 1].includes({a})"),
         Value::Bool(false) => format!("[\"false\", \"off\", \"0\", false, 0].includes({a})"),
-        Value::Number(n) => format!(
-            "({a} === {n} || (typeof {a} === \"string\" && /^[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?$/.test({a}) && Number({a}) === {n}))"
-        ),
-        Value::String(s) => match s.parse::<f64>() {
-            Ok(f) if f.is_finite() => {
-                format!("({a} === {} || {a} === {f})", js_str(s))
+        Value::Number(n) => {
+            let mut alts = vec![
+                format!("{a} === {n}"),
+                format!("(typeof {a} === \"string\" && {NUM_RE}.test({a}) && Number({a}) === {n})"),
+            ];
+            match crate::primitives::exact_int(n) {
+                Some(1) => alts.push(as_bool(true)),
+                Some(0) => alts.push(as_bool(false)),
+                _ => {}
             }
-            _ => format!("{a} === {}", js_str(s)),
-        },
+            format!("({})", alts.join(" || "))
+        }
+        Value::String(s) => {
+            let mut alts = vec![format!("{a} === {}", js_str(s))];
+            match s.as_str() {
+                "true" | "on" | "1" => alts.push(as_bool(true)),
+                "false" | "off" | "0" => alts.push(as_bool(false)),
+                _ => {}
+            }
+            if crate::object::rules::is_numeric_text(s) {
+                alts.push(format!("{a} === Number({})", js_str(s)));
+            }
+            if alts.len() == 1 {
+                alts.remove(0)
+            } else {
+                format!("({})", alts.join(" || "))
+            }
+        }
         other => format!("JSON.stringify({a}) === {}", js_str(&other.to_string())),
     }
 }

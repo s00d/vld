@@ -43,6 +43,14 @@ fn pool() -> Vec<Option<Value>> {
             json!("2024-01-01T10:00:00+02:00"),
             json!("2024-01-01T09:00:00Z"),
             json!("2024-01-01T08:00:00"),
+            json!("true"),
+            json!("10.50"),
+            json!(10.5),
+            json!("007"),
+            json!(7),
+            json!("1e3"),
+            json!(" 2 "),
+            json!(1000),
         ]
         .map(Some),
     );
@@ -290,12 +298,40 @@ fn declined(v: Option<&Value>) -> bool {
     .any(|a| Some(a) == v)
 }
 
-/// A number as `f64`, from a JSON number or a string Rust parses (the pool
-/// has no precision edge cases).
+/// Numeric text as `f64` (PHP's `is_numeric`; the pool's strings are
+/// either plain numbers, padded ones or not numeric at all).
 fn text_num(s: &str) -> Option<f64> {
-    s.parse::<f64>().ok()
+    s.trim().parse::<f64>().ok().filter(|f| f.is_finite())
 }
 
+/// What a value stands for in a boolean `*_if` match.
+fn bool_like(v: &Value) -> Option<bool> {
+    if [
+        json!(true),
+        json!("true"),
+        json!("on"),
+        json!("1"),
+        json!(1),
+    ]
+    .contains(v)
+    {
+        Some(true)
+    } else if [
+        json!(false),
+        json!("false"),
+        json!("off"),
+        json!("0"),
+        json!(0),
+    ]
+    .contains(v)
+    {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// `*_if` match, the same in both directions.
 fn loose(actual: Option<&Value>, expected: &Value) -> bool {
     let Some(a) = actual else {
         return expected.is_null();
@@ -303,21 +339,45 @@ fn loose(actual: Option<&Value>, expected: &Value) -> bool {
     if a == expected || (a.as_f64().is_some() && a.as_f64() == expected.as_f64()) {
         return true;
     }
-    match expected {
-        Value::Bool(true) => [json!("true"), json!("on"), json!("1"), json!(1)].contains(a),
-        Value::Bool(false) => [json!("false"), json!("off"), json!("0"), json!(0)].contains(a),
-        Value::Number(n) => a.as_str().and_then(text_num) == n.as_f64(),
-        Value::String(s) => a.is_number() && text_num(s) == a.as_f64(),
+    match (a, expected) {
+        (Value::Bool(_), _) | (_, Value::Bool(_)) => {
+            bool_like(a).is_some() && bool_like(a) == bool_like(expected)
+        }
+        (Value::String(s), Value::Number(n)) | (Value::Number(n), Value::String(s)) => {
+            text_num(s).is_some() && text_num(s) == n.as_f64()
+        }
         _ => false,
     }
 }
 
-/// `gt` & co: JSON numbers or lossless numeric strings (`coerce_text`).
+/// `gt` & co: JSON numbers or numeric text.
 fn numeric(v: &Value) -> Option<f64> {
     match v {
         Value::Number(n) => n.as_f64(),
-        Value::String(s) => vld::schema::coerce_text(s).as_f64(),
+        Value::String(s) => text_num(s),
         _ => None,
+    }
+}
+
+/// `same` / `confirmed` / `different`: numbers (and numeric text against a
+/// number) by value, other scalars by their text.
+fn same(a: &Value, b: &Value) -> bool {
+    let text = |v: &Value| match v {
+        Value::String(s) => Some(s.clone()),
+        Value::Bool(b) => Some(b.to_string()),
+        _ => None,
+    };
+    let num = |v: &Value| match v {
+        Value::Number(n) => n.as_f64(),
+        Value::String(s) => text_num(s),
+        _ => None,
+    };
+    match (a, b) {
+        (Value::Null, Value::Null) => true,
+        (Value::Array(_), Value::Array(_)) | (Value::Object(_), Value::Object(_)) => a == b,
+        (Value::Number(_), Value::Number(_) | Value::String(_))
+        | (Value::String(_), Value::Number(_)) => num(a).is_some() && num(a) == num(b),
+        _ => text(a).is_some() && text(a) == text(b),
     }
 }
 
@@ -374,7 +434,18 @@ fn predict(r: &RuleSpec, m: &Map<String, Value>) -> Option<&'static str> {
             (!empty(t) && fs.iter().any(|f| !empty(get(m, f)))).then_some("prohibits")
         }
         (Args::Fields(fs), name) => {
-            let filled: Vec<bool> = fs.iter().map(|f| !empty(get(m, f))).collect();
+            // present_with / missing_with: key presence; the rest: non-empty.
+            let by_key = matches!(family(name), "present" | "must_be_missing");
+            let filled: Vec<bool> = fs
+                .iter()
+                .map(|f| {
+                    if by_key {
+                        get(m, f).is_some()
+                    } else {
+                        !empty(get(m, f))
+                    }
+                })
+                .collect();
             let applies = match name.split_once("_w").unwrap().1 {
                 "ith" => filled.iter().any(|x| *x),
                 "ith_all" => filled.iter().all(|x| *x),
@@ -407,12 +478,8 @@ fn predict(r: &RuleSpec, m: &Map<String, Value>) -> Option<&'static str> {
                         .and_then(|(a, b)| a.partial_cmp(&b));
                     let date = ord_dates(t, other);
                     match name {
-                        "same" | "confirmed" => {
-                            t == other || (t.is_number() && t.as_f64() == other.as_f64())
-                        }
-                        "different" => {
-                            !(t == other || (t.is_number() && t.as_f64() == other.as_f64()))
-                        }
+                        "same" | "confirmed" => same(t, other),
+                        "different" => !same(t, other),
                         "gt" => num == Some(Greater),
                         "gte" => matches!(num, Some(Greater | Equal)),
                         "lt" => num == Some(Less),

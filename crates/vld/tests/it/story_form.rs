@@ -609,3 +609,101 @@ fn checkbox_and_cross_field_rules_on_submit() {
         ]
     );
 }
+
+vld::schema! {
+    #[derive(Debug)]
+    #[vld(rules = vld::object_rules().confirmed("pin").different("pin", "old_pin"))]
+    struct PinChange {
+        pin: String => vld::string(),
+        old_pin: String => vld::string(),
+    }
+}
+
+/// Given a PIN-change form read from a query string, where every value
+/// arrives as text and `parse_coerced` turns `"12345678"` into a number and
+/// repairs only the declared fields,
+/// when the user types the same PIN in both inputs and a different old PIN,
+/// then `confirmed` / `different` compare the inputs by their text (as
+/// Laravel compares submitted strings): `"12345678"` matches `12345678`,
+/// `"1234"` differs from `1234.5`, and a real mismatch still fails.
+#[test]
+fn confirmed_compares_query_values_by_text() {
+    use serde_json::Value;
+    use vld::schema::parse_coerced;
+    let q = |pin: Value, conf: Value, old: Value| json!({"pin": pin, "pin_confirmation": conf, "old_pin": old});
+    let ok: PinChange = parse_coerced(&q(json!(12345678), json!(12345678), json!(1234.5))).unwrap();
+    assert_eq!(
+        (ok.pin.as_str(), ok.old_pin.as_str()),
+        ("12345678", "1234.5")
+    );
+
+    let err =
+        parse_coerced::<PinChange>(&q(json!(12345678), json!(12345679), json!(1))).unwrap_err();
+    assert_eq!(err.issues.len(), 1, "{err}");
+    let err = parse_coerced::<PinChange>(&q(json!(1234), json!(1234), json!(1234))).unwrap_err();
+    assert_eq!(err.issues.len(), 1, "{err}");
+}
+
+/// Given an order form whose numbers arrive as typed text (`"10.50"`,
+/// `"007"`, `"1e3"`, `" 2 "`),
+/// when `gt` compares them,
+/// then any numeric text is a number (PHP's `is_numeric`) and non-numeric
+/// text still fails.
+#[test]
+fn gt_reads_typed_numbers() {
+    let order = vld::object()
+        .field("min", vld::any())
+        .field("price", vld::any())
+        .rules(vld::object_rules().gt("price", "min"));
+    for (min, price) in [
+        ("10.49", "10.50"),
+        ("1", "1.00e1"),
+        ("6", "007"),
+        ("999", "1e3"),
+        ("1", " 2 "),
+    ] {
+        let body = json!({"min": min, "price": price});
+        assert!(order.parse_value(&body).is_ok(), "{body}");
+    }
+    for (min, price) in [("10.50", "10.5"), ("1", "abc"), ("1", "0x1A"), ("1", "1e")] {
+        let body = json!({"min": min, "price": price});
+        assert!(order.parse_value(&body).is_err(), "{body}");
+    }
+}
+
+/// Given a `required_if` on a checkbox listed as `"true"` and sent as JSON
+/// `true`,
+/// when the form is checked,
+/// then `"true"` matches `true` the same way `true` matches `"true"`.
+#[test]
+fn required_if_true_text_matches_a_boolean() {
+    let gift = vld::object()
+        .field_optional("gift", vld::any())
+        .field_optional("note", vld::any())
+        .rules(vld::object_rules().required_if("note", "gift", ["true"]));
+    assert!(gift.parse_value(&json!({"gift": true})).is_err());
+    assert!(gift.parse_value(&json!({"gift": false})).is_ok());
+}
+
+/// Given a `present_with` on an input the user left empty,
+/// when the other key is sent as `null` or `""`,
+/// then the rule fires: it reads key presence, as in Laravel.
+#[test]
+fn present_with_reads_key_presence() {
+    let present = vld::object()
+        .field_optional("phone", vld::any())
+        .field_optional("country_code", vld::any())
+        .rules(vld::object_rules().present_with("country_code", ["phone"]));
+    for phone in [json!(null), json!("")] {
+        assert!(
+            present.parse_value(&json!({"phone": phone})).is_err(),
+            "{phone}"
+        );
+        assert!(
+            present
+                .parse_value(&json!({"phone": phone, "country_code": null}))
+                .is_ok()
+        );
+    }
+    assert!(present.parse_value(&json!({})).is_ok());
+}
