@@ -798,6 +798,32 @@ fn rows() -> Vec<(Value, Vec<(Target, Want)>)> {
                 ),
             ],
         ),
+        // Laravel-style collection rules.
+        (
+            vld::array(vld::string())
+                .contains_all(["a", "b"])
+                .doesnt_contain(["x"])
+                .json_schema(),
+            vec![
+                (Zod, Has(r#"a.filter((x) => x === "a").length >= 1"#)),
+                (Zod, Has(r#"a.filter((x) => x === "b").length >= 1"#)),
+                (Zod, Has(r#"Array.isArray(x) && x.some((x) => ["x"].some("#)),
+            ],
+        ),
+        (
+            vld::record(vld::number())
+                .required_keys(["en"])
+                .allowed_keys(["en", "de"])
+                .json_schema(),
+            vec![
+                (
+                    Zod,
+                    Starts(r#"z.record(z.union([z.literal("en"), z.literal("de")]), z.number())"#),
+                ),
+                (Zod4, Starts("z.partialRecord(z.union([")),
+                (Zod, Has(r#"(o) => ["en"].every((k) => k in o)"#)),
+            ],
+        ),
         // Laravel-style number rules: `max_digits` is the bounds, `min_digits` a check.
         (
             vld::i32()

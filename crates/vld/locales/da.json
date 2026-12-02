@@ -185,6 +185,7 @@
   "vld.invalid_discriminator": "Ugyldig diskriminatorværdi. Forventede en af: {options}",
   "vld.not_unique": "Arrayets elementer skal være unikke",
   "vld.missing_contains": "Arrayet skal indeholde den påkrævede værdi",
+  "vld.missing_item": "Arrayet skal indeholde {value}",
   "vld.duplicate_key": "Dubleret nøgle i map",
   "vld.ring_not_closed": "Polygonringen skal slutte med sin første position",
   "vld.range_order": "`{end}` må ikke ligge før `{start}`",

@@ -185,6 +185,7 @@
   "vld.invalid_discriminator": "Valor de discriminador inválido. Se esperaba uno de: {options}",
   "vld.not_unique": "Los elementos del arreglo deben ser únicos",
   "vld.missing_contains": "El arreglo debe contener el valor requerido",
+  "vld.missing_item": "El arreglo debe contener {value}",
   "vld.duplicate_key": "Clave de mapa duplicada",
   "vld.ring_not_closed": "El anillo del polígono debe terminar en su primera posición",
   "vld.range_order": "`{end}` no puede ser anterior a `{start}`",

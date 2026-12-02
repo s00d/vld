@@ -678,10 +678,16 @@ pub enum IssueCode {
     IoError,
     /// Input is not valid JSON.
     ParseError,
-    /// Value is one of the excluded `options` (`not_one_of()`).
+    /// Value is one of the excluded `options` (`not_one_of()`, array
+    /// `doesnt_contain()`).
     ExcludedValue {
         /// Excluded values.
         options: Vec<String>,
+    },
+    /// Array lacks one of the `contains_all(...)` values (one issue per value).
+    MissingItem {
+        /// The missing value.
+        value: Value,
     },
     /// User-defined code.
     Custom {
@@ -755,6 +761,7 @@ impl IssueCode {
             IoError => "io_error",
             ParseError => "parse_error",
             ExcludedValue { .. } => "excluded_value",
+            MissingItem { .. } => "missing_item",
             Custom { code } => code,
         }
     }
@@ -874,6 +881,7 @@ impl IssueCode {
             (InvalidEnumValue { options }, "options") | (ExcludedValue { options }, "options") => {
                 Some(Cow::Owned(join(options, |o| format!("\"{}\"", o))))
             }
+            (MissingItem { value }, "value") => Some(Cow::Owned(display_value(value))),
             (InvalidDiscriminator { options }, "options") => {
                 Some(Cow::Owned(join(options, |o| o.to_string())))
             }
@@ -983,6 +991,7 @@ const PARAM_NAMES: &[&str] = &[
     "kind",
     "divisor",
     "options",
+    "value",
     "start",
     "end",
     "base",
@@ -1098,6 +1107,7 @@ mod tests {
             ExcludedValue {
                 options: vec!["a".into()],
             },
+            MissingItem { value: json!("a") },
             Custom {
                 code: "mine".into(),
             },
@@ -1147,6 +1157,7 @@ mod tests {
                 | IoError
                 | ParseError
                 | ExcludedValue { .. }
+                | MissingItem { .. }
                 | Custom { .. } => {}
             }
         }

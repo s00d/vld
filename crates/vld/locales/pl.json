@@ -185,6 +185,7 @@
   "vld.invalid_discriminator": "Niedozwolona wartość dyskryminatora. Oczekiwano jednej z: {options}",
   "vld.not_unique": "Elementy tablicy muszą być unikalne",
   "vld.missing_contains": "Tablica musi zawierać wymaganą wartość",
+  "vld.missing_item": "Tablica musi zawierać {value}",
   "vld.duplicate_key": "Zduplikowany klucz",
   "vld.ring_not_closed": "Pierścień wielokąta musi kończyć się swoim pierwszym punktem",
   "vld.range_order": "`{end}` nie może być wcześniej niż `{start}`",

@@ -185,6 +185,7 @@
   "vld.invalid_discriminator": "ערך מבחין לא תקין. צפוי אחד מהבאים: {options}",
   "vld.not_unique": "רכיבי המערך חייבים להיות ייחודיים",
   "vld.missing_contains": "המערך חייב להכיל את הערך הנדרש",
+  "vld.missing_item": "המערך חייב להכיל את {value}",
   "vld.duplicate_key": "מפתח כפול במפה",
   "vld.ring_not_closed": "טבעת המצולע חייבת להסתיים בנקודה הראשונה שלה",
   "vld.range_order": "`{end}` לא יכול להיות לפני `{start}`",

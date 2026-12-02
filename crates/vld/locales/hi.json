@@ -185,6 +185,7 @@
   "vld.invalid_discriminator": "अमान्य डिस्क्रिमिनेटर मान। इनमें से एक अपेक्षित है: {options}",
   "vld.not_unique": "ऐरे के आइटम अद्वितीय होने चाहिए",
   "vld.missing_contains": "ऐरे में आवश्यक मान होना चाहिए",
+  "vld.missing_item": "ऐरे में {value} होना चाहिए",
   "vld.duplicate_key": "मैप की डुप्लिकेट कुंजी",
   "vld.ring_not_closed": "बहुभुज रिंग अपनी पहली स्थिति पर समाप्त होनी चाहिए",
   "vld.range_order": "`{end}`, `{start}` से पहले नहीं होना चाहिए",

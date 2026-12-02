@@ -185,6 +185,7 @@
   "vld.invalid_discriminator": "قيمة مميِّز غير صالحة. المتوقع واحدة من: {options}",
   "vld.not_unique": "يجب أن تكون عناصر المصفوفة فريدة",
   "vld.missing_contains": "يجب أن تحتوي المصفوفة على القيمة المطلوبة",
+  "vld.missing_item": "يجب أن تحتوي المصفوفة على {value}",
   "vld.duplicate_key": "مفتاح مكرر في الخريطة",
   "vld.ring_not_closed": "يجب أن تنتهي حلقة المضلع بموضعها الأول",
   "vld.range_order": "يجب ألا يكون `{end}` قبل `{start}`",

@@ -1569,6 +1569,16 @@ fn constraint_acts(t: Target, ty: &str, schema: &Value, format_in_base: bool) ->
             }
         }
         "object" => {
+            // A record's `required_keys` (an object with properties checks them in its shape).
+            if schema.get("properties").is_none()
+                && let Some(keys) = schema.get("required").and_then(Value::as_array)
+                && !keys.is_empty()
+            {
+                acts.push(check(
+                    &format!("(o) => {}.every((k) => k in o)", Value::Array(keys.clone())),
+                    &format!("Must have the keys {}", Value::Array(keys.clone())),
+                ));
+            }
             for (key, op, valibot) in [
                 ("minProperties", ">=", "minEntries"),
                 ("maxProperties", "<=", "maxEntries"),
@@ -1616,6 +1626,13 @@ fn js_value_match(schema: &Value) -> Option<String> {
                 let alts: Option<Vec<String>> = a.iter().map(js_value_match).collect();
                 format!("({})", alts?.join(" || "))
             }
+            // `doesnt_contain`: an item matching the inner value-only schema.
+            ("contains", inner) => {
+                format!(
+                    "Array.isArray(x) && x.some((x) => {})",
+                    js_value_match(inner)?
+                )
+            }
             _ => return None,
         });
     }
@@ -1661,7 +1678,12 @@ fn convert_object(t: Target, schema: &Value) -> String {
                     Some(a @ Value::Object(_)) => convert(t, a),
                     _ => format!("{}.unknown()", t.ns()),
                 };
-                return format!("{}.record({}, {})", t.ns(), key, value);
+                // Zod 4's `z.record` with an enum key demands every key.
+                let record = match (t, names) {
+                    (Zod4, Some(n)) if n.get("enum").is_some() => "partialRecord",
+                    _ => "record",
+                };
+                return format!("{}.{}({}, {})", t.ns(), record, key, value);
             }
             return match (t, additional) {
                 (Zod, Some(Value::Bool(false))) => "z.object({}).strict()".to_string(),

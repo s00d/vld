@@ -185,6 +185,7 @@
   "vld.invalid_discriminator": "Ongeldige discriminatorwaarde. Verwacht een van: {options}",
   "vld.not_unique": "Array-elementen moeten uniek zijn",
   "vld.missing_contains": "Array moet de vereiste waarde bevatten",
+  "vld.missing_item": "Array moet {value} bevatten",
   "vld.duplicate_key": "Dubbele sleutel in map",
   "vld.ring_not_closed": "Polygoonring moet eindigen met de eerste positie",
   "vld.range_order": "`{end}` mag niet vóór `{start}` liggen",

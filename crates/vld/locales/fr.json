@@ -185,6 +185,7 @@
   "vld.invalid_discriminator": "Valeur de discriminant invalide. Valeurs attendues : {options}",
   "vld.not_unique": "Les éléments du tableau doivent être uniques",
   "vld.missing_contains": "Le tableau doit contenir la valeur requise",
+  "vld.missing_item": "Le tableau doit contenir {value}",
   "vld.duplicate_key": "Clé de map en double",
   "vld.ring_not_closed": "L'anneau du polygone doit se terminer par sa première position",
   "vld.range_order": "`{end}` ne doit pas être antérieur à `{start}`",

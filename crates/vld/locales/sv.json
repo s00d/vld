@@ -185,6 +185,7 @@
   "vld.invalid_discriminator": "Ogiltigt diskriminatorvärde. Förväntade ett av: {options}",
   "vld.not_unique": "Arrayens element måste vara unika",
   "vld.missing_contains": "Arrayen måste innehålla det obligatoriska värdet",
+  "vld.missing_item": "Arrayen måste innehålla {value}",
   "vld.duplicate_key": "Dubblettnyckel i mappen",
   "vld.ring_not_closed": "Polygonringen måste sluta med sin första position",
   "vld.range_order": "`{end}` får inte ligga före `{start}`",

@@ -2022,6 +2022,18 @@ impl<R: Rng> FakeGen<R> {
         };
         let distinct = unique || pair_keys;
 
+        // `contains_all`: further `contains` in `allOf` fragments, one item each.
+        let also: Vec<&Value> = obj
+            .get("allOf")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|f| f.get("contains"))
+            .collect();
+        // `doesnt_contain`: `not: {contains: <value-only schema>}`.
+        let excluded = obj.get("not").and_then(|n| n.get("contains"));
+        let banned = |v: &Value| excluded.is_some_and(|e| constraints::matches_value_only(e, v));
+
         let mut arr: Vec<Value> = Vec::new();
         if let (Some(need), Some(c)) = (need, contains) {
             for _ in 0..need {
@@ -2036,11 +2048,21 @@ impl<R: Rng> FakeGen<R> {
                 arr.truncate(1);
             }
         }
+        for c in &also {
+            let v = match c.get("const") {
+                Some(k) => k.clone(),
+                None => self.value(c),
+            };
+            if !arr.iter().any(|a| constraints::json_eq(a, &v)) {
+                arr.push(v);
+            }
+        }
+        count = count.max(arr.len());
         let mut attempts = 0;
         while arr.len() < count && attempts < count * 20 + 20 {
             attempts += 1;
             let v = self.value(&items_schema);
-            if contains_const.is_some_and(|k| constraints::json_eq(k, &v)) {
+            if contains_const.is_some_and(|k| constraints::json_eq(k, &v)) || banned(&v) {
                 continue;
             }
             if distinct
@@ -2059,12 +2081,12 @@ impl<R: Rng> FakeGen<R> {
         while !unique && arr.len() < min_items && attempts < min_items * 20 + 20 {
             attempts += 1;
             let v = self.value(&items_schema);
-            if !contains_const.is_some_and(|k| constraints::json_eq(k, &v)) {
+            if !contains_const.is_some_and(|k| constraints::json_eq(k, &v)) && !banned(&v) {
                 arr.push(v);
             }
         }
         // Spread the `contains` items.
-        if need.is_some() {
+        if need.is_some() || !also.is_empty() {
             for i in (1..arr.len()).rev() {
                 let j = self.rng.gen_range(0..=i);
                 arr.swap(i, j);
@@ -2131,6 +2153,16 @@ impl<R: Rng> FakeGen<R> {
             }
             #[cfg(feature = "decimal")]
             self.fit_money(obj, props, &mut result);
+        }
+        // A record's `required_keys`: required keys without a property take
+        // the `additionalProperties` schema.
+        if let Some(additional) = obj.get("additionalProperties").filter(|a| a.is_object()) {
+            for key in &required {
+                if !result.contains_key(key) {
+                    let v = self.value_with_hint(additional, Some(key));
+                    result.insert(key.clone(), v);
+                }
+            }
         }
         // vld's `range()`: the end must not be before the start.
         if let Some([a, b]) = obj

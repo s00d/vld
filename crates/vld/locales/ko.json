@@ -185,6 +185,7 @@
   "vld.invalid_discriminator": "잘못된 판별자 값입니다. 다음 중 하나여야 합니다: {options}",
   "vld.not_unique": "배열 항목은 고유해야 합니다",
   "vld.missing_contains": "배열에는 필수 값이 포함되어야 합니다",
+  "vld.missing_item": "배열에는 {value}이(가) 포함되어야 합니다",
   "vld.duplicate_key": "중복된 맵 키입니다",
   "vld.ring_not_closed": "다각형 링은 첫 번째 위치로 끝나야 합니다",
   "vld.range_order": "`{end}`은(는) `{start}`보다 앞설 수 없습니다",

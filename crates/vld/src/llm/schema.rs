@@ -142,6 +142,7 @@ impl Cx<'_> {
                 }
                 // Value-only: becomes a note in `restrict`, nothing to convert.
                 "not" if llm && not_note(val).is_some() => val.clone(),
+                "allOf" if llm && contains_all_note(val).is_some() => val.clone(),
                 "items"
                 | "additionalProperties"
                 | "not"
@@ -185,6 +186,11 @@ impl Cx<'_> {
         // note; any other `not` stays an error below.
         if let Some(n) = out.get("not").and_then(not_note) {
             out.remove("not");
+            notes.push(n);
+        }
+        // vld's `contains_all`: an `allOf` of value-only `contains` is a note too.
+        if let Some(n) = out.get("allOf").and_then(contains_all_note) {
+            out.remove("allOf");
             notes.push(n);
         }
         for k in STRUCTURAL {
@@ -423,6 +429,24 @@ fn not_note(not: &Value) -> Option<String> {
             _ => return None,
         });
     }
+    (!parts.is_empty()).then(|| parts.join("; "))
+}
+
+/// Description text for an `allOf` of `{"contains": <value-only>}` parts
+/// (`contains "a"; contains "b"`); `None` for any other `allOf`.
+fn contains_all_note(all_of: &Value) -> Option<String> {
+    let parts = all_of
+        .as_array()?
+        .iter()
+        .map(|part| {
+            let o = part.as_object().filter(|o| o.len() == 1)?;
+            let inner = not_note(o.get("contains")?)?;
+            Some(format!(
+                "contains {}",
+                inner.strip_prefix("not ").unwrap_or(&inner)
+            ))
+        })
+        .collect::<Option<Vec<_>>>()?;
     (!parts.is_empty()).then(|| parts.join("; "))
 }
 

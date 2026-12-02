@@ -185,6 +185,7 @@
   "vld.invalid_discriminator": "ค่าตัวจำแนกไม่ถูกต้อง ต้องเป็นค่าใดค่าหนึ่งต่อไปนี้: {options}",
   "vld.not_unique": "สมาชิกของอาร์เรย์ต้องไม่ซ้ำกัน",
   "vld.missing_contains": "อาร์เรย์ต้องมีค่าที่จำเป็น",
+  "vld.missing_item": "อาร์เรย์ต้องมี {value}",
   "vld.duplicate_key": "คีย์ของแมปซ้ำกัน",
   "vld.ring_not_closed": "วงของรูปหลายเหลี่ยมต้องสิ้นสุดที่ตำแหน่งแรก",
   "vld.range_order": "`{end}` ต้องไม่อยู่ก่อน `{start}`",

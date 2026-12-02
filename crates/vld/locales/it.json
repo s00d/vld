@@ -185,6 +185,7 @@
   "vld.invalid_discriminator": "Valore del discriminante non valido. Atteso uno tra: {options}",
   "vld.not_unique": "Gli elementi dell'array devono essere univoci",
   "vld.missing_contains": "L'array deve contenere il valore richiesto",
+  "vld.missing_item": "L'array deve contenere {value}",
   "vld.duplicate_key": "Chiave della mappa duplicata",
   "vld.ring_not_closed": "L'anello del poligono deve terminare con la sua prima posizione",
   "vld.range_order": "`{end}` non deve essere precedente a `{start}`",

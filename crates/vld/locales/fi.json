@@ -185,6 +185,7 @@
   "vld.invalid_discriminator": "Virheellinen erottimen arvo. Odotettiin jotakin seuraavista: {options}",
   "vld.not_unique": "Taulukon alkioiden on oltava yksilöllisiä",
   "vld.missing_contains": "Taulukossa on oltava vaadittu arvo",
+  "vld.missing_item": "Taulukossa on oltava {value}",
   "vld.duplicate_key": "Toistuva avain",
   "vld.ring_not_closed": "Monikulmion renkaan on päätyttävä ensimmäiseen pisteeseensä",
   "vld.range_order": "`{end}` ei saa olla ennen kuin `{start}`",

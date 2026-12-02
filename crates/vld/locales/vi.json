@@ -185,6 +185,7 @@
   "vld.invalid_discriminator": "Giá trị phân biệt không hợp lệ. Cần một trong: {options}",
   "vld.not_unique": "Các phần tử của mảng phải là duy nhất",
   "vld.missing_contains": "Mảng phải chứa giá trị bắt buộc",
+  "vld.missing_item": "Mảng phải chứa {value}",
   "vld.duplicate_key": "Khóa map bị trùng lặp",
   "vld.ring_not_closed": "Vòng đa giác phải kết thúc tại vị trí đầu tiên của nó",
   "vld.range_order": "`{end}` không được trước `{start}`",

@@ -1139,6 +1139,33 @@ fn cases() -> Vec<Case> {
             vld::i32().min_digits(2),
             vec![json!(10), json!(-10), json!(-5)],
         ),
+        case(
+            "array_contains_all",
+            vld::array(vld::number())
+                .contains_all([1, 2])
+                .doesnt_contain([0]),
+            vec![
+                json!([1, 2]),
+                json!([2.0, 1.0, 3]),
+                json!([1]),
+                json!([]),
+                json!([1, 2, 0]),
+                json!([0.0, 1, 2]),
+            ],
+        ),
+        case(
+            "record_keys",
+            vld::record(vld::boolean())
+                .required_keys(["a"])
+                .allowed_keys(["a", "b"]),
+            vec![
+                json!({"a": true}),
+                json!({"a": true, "b": false}),
+                json!({"b": false}),
+                json!({"a": true, "c": true}),
+                json!({}),
+            ],
+        ),
     ]
 }
 

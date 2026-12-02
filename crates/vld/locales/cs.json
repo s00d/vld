@@ -185,6 +185,7 @@
   "vld.invalid_discriminator": "Nepovolená hodnota diskriminátoru. Očekávána jedna z: {options}",
   "vld.not_unique": "Prvky pole musí být jedinečné",
   "vld.missing_contains": "Pole musí obsahovat požadovanou hodnotu",
+  "vld.missing_item": "Pole musí obsahovat {value}",
   "vld.duplicate_key": "Duplicitní klíč",
   "vld.ring_not_closed": "Prstenec polygonu musí končit svým prvním bodem",
   "vld.range_order": "`{end}` nesmí být před `{start}`",

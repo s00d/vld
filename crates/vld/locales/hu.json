@@ -185,6 +185,7 @@
   "vld.invalid_discriminator": "Érvénytelen megkülönböztető érték. A következők egyike várható: {options}",
   "vld.not_unique": "A tömb elemeinek egyedinek kell lenniük",
   "vld.missing_contains": "A tömbnek tartalmaznia kell a kötelező értéket",
+  "vld.missing_item": "A tömbnek tartalmaznia kell ezt: {value}",
   "vld.duplicate_key": "Ismétlődő kulcs",
   "vld.ring_not_closed": "A sokszög gyűrűjének az első pontjával kell végződnie",
   "vld.range_order": "`{end}` nem lehet korábbi, mint `{start}`",

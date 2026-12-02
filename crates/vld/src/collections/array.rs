@@ -1,5 +1,6 @@
 use serde_json::Value;
 
+use crate::error::code::display_value;
 use crate::error::{IssueCode, PathSegment, SizeOrigin, VldError};
 use crate::schema::VldSchema;
 
@@ -48,6 +49,10 @@ pub struct ZArray<T: VldSchema> {
     contains: Option<serde_json::Value>,
     min_contains: Option<usize>,
     max_contains: Option<usize>,
+    /// `contains_all(...)`: every value must occur.
+    contains_all: Vec<Value>,
+    /// `doesnt_contain(...)`: no item may equal one of these.
+    excluded: Vec<Value>,
     unique: bool,
 }
 
@@ -62,6 +67,8 @@ impl<T: VldSchema> ZArray<T> {
             contains: None,
             min_contains: None,
             max_contains: None,
+            contains_all: Vec::new(),
+            excluded: Vec::new(),
             unique: false,
         }
     }
@@ -107,6 +114,38 @@ impl<T: VldSchema> ZArray<T> {
     /// Has no effect without `contains`.
     pub fn max_contains(mut self, n: usize) -> Self {
         self.max_contains = Some(n);
+        self
+    }
+
+    /// Require every one of `values` to occur in the array (Laravel's
+    /// `contains`; numbers compare by value). Each missing value is one
+    /// `missing_item` issue at the array. JSON Schema: `allOf` of
+    /// `{"contains": {"const": v}}`. Independent of [`contains`](Self::contains).
+    ///
+    /// ```
+    /// use vld::prelude::*;
+    /// let roles = vld::array(vld::string()).contains_all(["user", "admin"]);
+    /// assert!(roles.parse(r#"["admin", "user"]"#).is_ok());
+    /// let err = roles.parse(r#"["user"]"#).unwrap_err();
+    /// assert_eq!(err.issues[0].code.key(), "missing_item");
+    /// ```
+    pub fn contains_all<V: Into<Value>>(mut self, values: impl IntoIterator<Item = V>) -> Self {
+        self.contains_all.extend(values.into_iter().map(Into::into));
+        self
+    }
+
+    /// Reject items equal to one of `values` (Laravel's `doesnt_contain`;
+    /// numbers compare by value): `excluded_value` at each matching item's
+    /// index. JSON Schema: `not: {"contains": {"enum": [...]}}`.
+    ///
+    /// ```
+    /// use vld::prelude::*;
+    /// let tags = vld::array(vld::string()).doesnt_contain(["spam"]);
+    /// let err = tags.parse(r#"["a", "spam"]"#).unwrap_err();
+    /// assert_eq!(err.issues[0].code.key(), "excluded_value");
+    /// ```
+    pub fn doesnt_contain<V: Into<Value>>(mut self, values: impl IntoIterator<Item = V>) -> Self {
+        self.excluded.extend(values.into_iter().map(Into::into));
         self
     }
 
@@ -200,6 +239,30 @@ impl<T: VldSchema> VldSchema for ZArray<T> {
             }
         }
 
+        for v in &self.contains_all {
+            if !arr.iter().any(|item| crate::primitives::json_eq(item, v)) {
+                errors.push_code(IssueCode::MissingItem { value: v.clone() });
+            }
+        }
+
+        if !self.excluded.is_empty() {
+            for (i, item) in arr.iter().enumerate() {
+                if self
+                    .excluded
+                    .iter()
+                    .any(|v| crate::primitives::json_eq(item, v))
+                {
+                    let code = IssueCode::ExcludedValue {
+                        options: self.excluded.iter().map(display_value).collect(),
+                    };
+                    errors = errors.merge(
+                        VldError::from_code_with_value(code, item)
+                            .with_prefix(PathSegment::Index(i)),
+                    );
+                }
+            }
+        }
+
         // Validate each element
         let mut results = Vec::with_capacity(arr.len());
 
@@ -248,6 +311,16 @@ where
         }
         if self.unique {
             schema["uniqueItems"] = serde_json::json!(true);
+        }
+        if !self.contains_all.is_empty() {
+            schema["allOf"] = self
+                .contains_all
+                .iter()
+                .map(|v| serde_json::json!({ "contains": { "const": v } }))
+                .collect();
+        }
+        if !self.excluded.is_empty() {
+            schema["not"] = serde_json::json!({ "contains": { "enum": self.excluded } });
         }
         schema
     }

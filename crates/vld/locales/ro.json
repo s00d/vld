@@ -185,6 +185,7 @@
   "vld.invalid_discriminator": "Valoare de discriminator invalidă. Se aștepta una dintre: {options}",
   "vld.not_unique": "Elementele array-ului trebuie să fie unice",
   "vld.missing_contains": "Array-ul trebuie să conțină valoarea obligatorie",
+  "vld.missing_item": "Array-ul trebuie să conțină {value}",
   "vld.duplicate_key": "Cheie duplicată în map",
   "vld.ring_not_closed": "Inelul poligonului trebuie să se termine cu prima sa poziție",
   "vld.range_order": "`{end}` nu trebuie să fie înainte de `{start}`",

@@ -185,6 +185,7 @@
   "vld.invalid_discriminator": "Ungültiger Diskriminatorwert. Erwartet einer von: {options}",
   "vld.not_unique": "Array-Elemente müssen eindeutig sein",
   "vld.missing_contains": "Array muss den geforderten Wert enthalten",
+  "vld.missing_item": "Array muss {value} enthalten",
   "vld.duplicate_key": "Doppelter Map-Schlüssel",
   "vld.ring_not_closed": "Polygonring muss mit seiner ersten Position enden",
   "vld.range_order": "`{end}` darf nicht vor `{start}` liegen",

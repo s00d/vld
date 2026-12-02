@@ -185,6 +185,7 @@
   "vld.invalid_discriminator": "Nilai diskriminator tidak valid. Diharapkan salah satu dari: {options}",
   "vld.not_unique": "Item array harus unik",
   "vld.missing_contains": "Array harus berisi nilai yang diwajibkan",
+  "vld.missing_item": "Array harus berisi {value}",
   "vld.duplicate_key": "Kunci map duplikat",
   "vld.ring_not_closed": "Cincin poligon harus diakhiri dengan posisi pertamanya",
   "vld.range_order": "`{end}` tidak boleh sebelum `{start}`",

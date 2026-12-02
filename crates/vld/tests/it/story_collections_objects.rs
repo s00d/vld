@@ -760,6 +760,106 @@ fn positional_rows() {
     assert!(seven.parse("[1,2,3,4,5,6,true]").unwrap().6);
 }
 
+/// Given role lists with `contains_all(["user", "admin"])` and `doesnt_contain(["root", 0])`,
+/// and translation records with `required_keys(["en"])` and `allowed_keys(["en", "de"])`
+/// When lists and records with and without those values / keys are parsed
+/// Then each missing value is one `missing_item` at the array naming the value (numbers by
+/// value: `1.0` satisfies `1`), each excluded item is `excluded_value` at its index (alongside
+/// the element's own issues); each absent required key is `missing_field` at `.key`, each key
+/// outside the allowed list `unrecognized_field` at `.key` (its value not parsed); the JSON
+/// Schema has `allOf` of `contains`, `not: {contains: {enum}}`, `required` and `propertyNames`.
+#[test]
+fn laravel_collection_rules() {
+    let roles = vld::array(vld::string())
+        .contains_all(["user", "admin"])
+        .doesnt_contain(["root"]);
+    assert_eq!(
+        roles.parse_value(&json!(["admin", "x", "user"])).unwrap(),
+        ["admin", "x", "user"]
+    );
+    let err = roles.parse_value(&json!(["root", "user"])).unwrap_err();
+    assert_eq!(
+        issues(&err),
+        pairs(&[("", "missing_item"), ("[0]", "excluded_value")])
+    );
+    assert_eq!(err.issues[0].message, "Array must contain admin");
+    assert_eq!(err.issues[1].message, r#"Value must not be one of: "root""#);
+    let err = roles.parse_value(&json!([])).unwrap_err();
+    assert_eq!(
+        err.issues
+            .iter()
+            .map(|i| i.code.clone())
+            .collect::<Vec<_>>(),
+        [
+            IssueCode::MissingItem {
+                value: json!("user")
+            },
+            IssueCode::MissingItem {
+                value: json!("admin")
+            }
+        ]
+    );
+    let nums = vld::array(vld::number())
+        .contains_all([1])
+        .doesnt_contain([0]);
+    assert!(nums.parse_value(&json!([1.0])).is_ok());
+    assert_eq!(
+        issues(&nums.parse_value(&json!([0.0, 1, 0])).unwrap_err()),
+        pairs(&[("[0]", "excluded_value"), ("[2]", "excluded_value")])
+    );
+    let typed = vld::array(vld::number().int()).doesnt_contain([2]);
+    assert_eq!(
+        issues(&typed.parse_value(&json!([2, "x"])).unwrap_err()),
+        pairs(&[("[0]", "excluded_value"), ("[1]", "invalid_type")])
+    );
+
+    let names = vld::record(vld::string().min(1))
+        .required_keys(["en"])
+        .allowed_keys(["en", "de"]);
+    assert!(
+        names
+            .parse_value(&json!({"en": "Hi", "de": "Hallo"}))
+            .is_ok()
+    );
+    assert_eq!(
+        sorted(issues(
+            &names.parse_value(&json!({"de": "", "fr": 5})).unwrap_err()
+        )),
+        pairs(&[
+            (".de", "too_small"),
+            (".en", "missing_field"),
+            (".fr", "unrecognized_field")
+        ])
+    );
+    let ordered = vld::record(vld::boolean()).required_keys(["a"]).ordered();
+    assert_eq!(
+        issues(&ordered.parse_value(&json!({})).unwrap_err()),
+        pairs(&[(".a", "missing_field")])
+    );
+
+    #[cfg(feature = "openapi")]
+    {
+        use vld::openapi::JsonSchema;
+        assert_eq!(
+            roles.json_schema(),
+            json!({"type": "array", "items": {"type": "string"},
+                   "allOf": [{"contains": {"const": "user"}}, {"contains": {"const": "admin"}}],
+                   "not": {"contains": {"enum": ["root"]}}})
+        );
+        assert_eq!(
+            names.json_schema(),
+            json!({"type": "object", "additionalProperties": {"type": "string", "minLength": 1},
+                   "propertyNames": {"enum": ["en", "de"]}, "required": ["en"]})
+        );
+        assert_eq!(
+            vld::record_with_keys(vld::string().min(2), vld::number())
+                .allowed_keys(["ab"])
+                .json_schema()["propertyNames"],
+            json!({"allOf": [{"type": "string", "minLength": 2}, {"enum": ["ab"]}]})
+        );
+    }
+}
+
 fn tree() -> vld::object::ZObject {
     vld::object()
         .field("value", vld::number().int())

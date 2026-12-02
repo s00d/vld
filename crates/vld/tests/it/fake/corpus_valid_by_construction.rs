@@ -188,6 +188,12 @@ fn collections_and_other_types() {
         "map" => vld::map(vld::u8().max(3), vld::boolean());
         "tuple" => (vld::string().email(), vld::u8().min(3), vld::boolean());
         "record_min_keys" => vld::record(vld::u8().max(3)).min_keys(1).max_keys(4);
+        "contains_all" => vld::array(vld::u8().max(9)).contains_all([3, 7]).max_len(4);
+        "contains_all_unique" => vld::array(vld::string()).contains_all(["a", "b"]).contains("c").unique();
+        // Generate-and-test per item: 0 and 1 excluded, items from 0..=3.
+        "doesnt_contain" => vld::array(vld::u8().max(3)).doesnt_contain([0, 1]).min_len(2);
+        "record_required_keys" => vld::record(vld::u8()).required_keys(["en", "de"]);
+        "record_allowed_keys" => vld::record(vld::u8()).allowed_keys(["en", "de"]).required_keys(["en"]);
         "record_with_keys" => vld::record_with_keys(vld::string().pattern("^k[0-9]$"), vld::number().int());
         "bytes_base64" => vld::bytes().base64().min_len(4).max_len(6);
         "bytes_base64url" => vld::bytes().base64url(); "bytes_hex" => vld::bytes().hex().len(3);

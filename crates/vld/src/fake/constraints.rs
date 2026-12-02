@@ -360,7 +360,12 @@ pub(crate) fn merge(schemas: &[Value]) -> Map<String, Value> {
                         }
                     }
                 }
-                "items" | "additionalProperties" | "propertyNames" | "contains"
+                // Several `contains` are each required (`contains_all`): one
+                // item cannot match them all, so keep the others as fragments.
+                "contains" if out.contains_key("contains") => {
+                    extra.push(Value::Object([(k, v)].into_iter().collect()));
+                }
+                "items" | "additionalProperties" | "propertyNames"
                     if out.get(&k).is_some_and(Value::is_object) && v.is_object() =>
                 {
                     let old = out.remove(&k).unwrap_or_default();

@@ -55,6 +55,7 @@
 //! | `IoError` | `io_error` | — | — |
 //! | `ParseError` | `parse_error` | — | — |
 //! | `ExcludedValue` | `excluded_value` | — | `options` |
+//! | `MissingItem` | `missing_item` | — | `value` |
 //! | `Custom` | the user code | `<code>`, `custom` | `code` |
 //!
 //! Origins ([`SizeOrigin::key`]): `string`, `number`, `decimal`, `array`,
@@ -77,7 +78,7 @@
 use std::fmt;
 
 mod builder;
-mod code;
+pub(crate) mod code;
 /// Error formatting: flat, tree and pretty output.
 pub mod format;
 pub mod i18n;

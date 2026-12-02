@@ -428,6 +428,33 @@ fn node_cases() -> Vec<Case> {
             ],
         ),
         case(
+            vld::array(vld::number())
+                .contains_all([1, 2])
+                .doesnt_contain([0]),
+            vec![
+                json!([1, 2]),
+                json!([2.0, 1.0, 3]),
+                json!([1]),
+                json!([1, 2, 0]),
+                json!([]),
+            ],
+        ),
+        case(
+            vld::record(vld::boolean())
+                .required_keys(["a"])
+                .allowed_keys(["a", "b"]),
+            vec![
+                json!({"a": true}),
+                json!({"a": true, "b": false}),
+                json!({"b": false}),
+                json!({"a": true, "c": true}),
+            ],
+        ),
+        case(
+            vld::record_with_keys(vld::enumeration(&["x", "y"]), vld::number()),
+            vec![json!({"x": 1}), json!({}), json!({"z": 1})],
+        ),
+        case(
             vld::number().not_one_of(&[1.5, 2.0]),
             vec![json!(1.5), json!(2), json!(2.5), json!("1.5")],
         ),

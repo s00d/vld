@@ -185,6 +185,7 @@
   "vld.invalid_discriminator": "Valor de discriminador inválido. Esperado um de: {options}",
   "vld.not_unique": "Os itens do array devem ser únicos",
   "vld.missing_contains": "O array deve conter o valor obrigatório",
+  "vld.missing_item": "O array deve conter {value}",
   "vld.duplicate_key": "Chave de mapa duplicada",
   "vld.ring_not_closed": "O anel do polígono deve terminar na sua primeira posição",
   "vld.range_order": "`{end}` não pode ser anterior a `{start}`",

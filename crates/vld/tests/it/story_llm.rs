@@ -301,7 +301,13 @@ fn value_negations_become_notes() {
             "slug",
             vld::string().not_starts_with("_").not_ends_with("-"),
         )
-        .field("port", vld::u16().not_one_of(&[22]).min_digits(2));
+        .field("port", vld::u16().not_one_of(&[22]).min_digits(2))
+        .field(
+            "roles",
+            vld::array(vld::string())
+                .contains_all(["user"])
+                .doesnt_contain(["root"]),
+        );
     for p in [
         Provider::OpenAiStrict,
         Provider::Anthropic,
@@ -322,6 +328,16 @@ fn value_negations_become_notes() {
         let notes = port["description"].as_str().unwrap();
         assert!(notes.contains("not one of 22"), "{p:?}: {notes}");
         assert!(notes.contains("minDigits"), "{p:?}: {notes}");
+        let roles = &out["properties"]["roles"];
+        assert!(
+            roles.get("allOf").is_none() && roles.get("not").is_none(),
+            "{p:?}: {out}"
+        );
+        assert_eq!(
+            roles["description"],
+            json!(r#"no item one of "root"; contains "user""#),
+            "{p:?}"
+        );
     }
     let generic = req.llm_schema(Provider::Generic).unwrap();
     assert_eq!(

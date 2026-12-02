@@ -185,6 +185,7 @@
   "vld.invalid_discriminator": "Geçersiz ayırt edici değer. Beklenen değerlerden biri: {options}",
   "vld.not_unique": "Dizi öğeleri benzersiz olmalıdır",
   "vld.missing_contains": "Dizi gerekli değeri içermelidir",
+  "vld.missing_item": "Dizi {value} değerini içermelidir",
   "vld.duplicate_key": "Yinelenen eşleme anahtarı",
   "vld.ring_not_closed": "Çokgen halkası ilk konumuyla bitmelidir",
   "vld.range_order": "`{end}`, `{start}` değerinden önce olmamalıdır",

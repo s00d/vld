@@ -185,6 +185,7 @@
   "vld.invalid_discriminator": "无效的判别值。应为以下之一：{options}",
   "vld.not_unique": "数组元素必须唯一",
   "vld.missing_contains": "数组必须包含所需的值",
+  "vld.missing_item": "数组必须包含 {value}",
   "vld.duplicate_key": "映射键重复",
   "vld.ring_not_closed": "多边形环必须以其第一个位置结束",
   "vld.range_order": "`{end}` 不得早于 `{start}`",

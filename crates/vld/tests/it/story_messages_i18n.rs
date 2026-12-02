@@ -566,6 +566,7 @@ fn sample_codes() -> Vec<IssueCode> {
         ExcludedValue {
             options: vec!["a".into()],
         },
+        MissingItem { value: json!("a") },
         Custom {
             code: "mine".into(),
         },
