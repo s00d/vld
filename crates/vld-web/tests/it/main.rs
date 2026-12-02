@@ -17,6 +17,8 @@ mod async_graphql;
 mod axum;
 #[cfg(feature = "lambda")]
 mod lambda;
+#[cfg(feature = "laravel")]
+mod laravel;
 #[cfg(feature = "ntex-3")]
 mod ntex3;
 #[cfg(feature = "ntex-4")]

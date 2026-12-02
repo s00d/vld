@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [Unreleased]
+
+### Added
+
+- `vld_web::laravel` (feature `laravel`, laravel-rust 0.1, Rust 1.99): `VldInput<T>` (JSON, form and multipart text fields; form lists from `items[0][sku]`, sparse rows keep their keys) and `VldQuery<T>` extractors answering with Laravel's own responses (422 JSON `{message, errors}`, redirect back with errors and old input, Inertia `errors`); `VldRequestExt::vld()` on `laravel::http::Request`; `VldRule::new(schema)`, a vld schema as a field rule in `#[validate(..)]`, `each(..)` and `Rule::custom` (uploaded files are rejected); `invalid_input(VldError)` → `InvalidInput` with dotted keys (`items.0.qty`, root issues under `input`). laravel-rust turns on serde_json's `arbitrary_precision` and `preserve_order` in any build that enables it. Example `laravel_basic`. Guide: [Laravel for Rust](https://s00d.github.io/vld/integrations/web/laravel).
+
+### Changed
+
+- `vld::schema::parse_coerced` (every query string, form, header, cookie, path, env / config and CSV source) reads checkbox words where the schema expects a boolean: `on` / `yes` / `1` are `true`, `off` / `no` / `0` are `false` (before: `invalid_type`). Other fields keep the text (`?nick=on` into `vld::string()` is `"on"`).
+
 ## [0.9.0] - 2026-11-21
 
 ### Breaking changes

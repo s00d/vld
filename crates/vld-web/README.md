@@ -52,6 +52,7 @@ let app: Router = Router::new().route("/users", post(create));
 | `lambda` | `lambda` | AWS Lambda (`lambda_http` 1, raw `lambda_runtime` events) |
 | `rmcp` | `rmcp` | MCP tools (rmcp 3): vld-validated arguments, `isError` results with model feedback |
 | `rig` | `rig` | rig 0.47 tools: vld-validated arguments, schema per LLM provider |
+| `laravel` | `laravel` | Laravel for Rust 0.1 (laravel-rust): body / query extractors, vld rules, `InvalidInput` bridge |
 | `common` | — | framework-agnostic helpers for custom adapters |
 
 No feature is on by default; any set can be enabled together.

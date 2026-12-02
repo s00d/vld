@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Web framework integrations for the vld validation library: axum, actix-web, ntex, poem, Rocket, salvo, warp, rama, Tower, tonic, async-graphql, WebSocket (tungstenite, axum), AWS Lambda"
+description = "Web framework integrations for the vld validation library: axum, actix-web, ntex, poem, Rocket, salvo, warp, rama, Tower, tonic, async-graphql, WebSocket (tungstenite, axum), AWS Lambda, Laravel for Rust"
 documentation = "https://docs.rs/vld-web"
 keywords = ["validation", "web", "http", "extractor", "vld"]
 categories = ["web-programming", "web-programming::http-server"]
@@ -39,6 +39,9 @@ lambda = ["dep:lambda_http"]
 rmcp = ["dep:rmcp", "vld/llm"]
 # rig tools whose arguments are validated by vld (`vld_web::rig`).
 rig = ["dep:rig-core", "vld/llm"]
+# Laravel for Rust (`vld_web::laravel`), Rust 1.99. Turns on serde_json's
+# `arbitrary_precision` and `preserve_order` for the whole build (laravel-rust-http does).
+laravel = ["dep:laravel-rust"]
 
 [dependencies]
 vld = { workspace = true }
@@ -68,6 +71,7 @@ tungstenite = { version = ">=0.26, <0.31", default-features = false, optional = 
 lambda_http = { version = "1", optional = true }
 rmcp = { version = "3.11", default-features = false, features = ["server"], optional = true }
 rig-core = { version = "0.47", default-features = false, optional = true }
+laravel-rust = { version = "0.1.4", default-features = false, optional = true }
 
 # Test runtimes and framework test features; tests of a framework compile
 # only with its feature.
@@ -144,6 +148,10 @@ required-features = ["tower"]
 [[example]]
 name = "tonic_basic"
 required-features = ["tonic"]
+
+[[example]]
+name = "laravel_basic"
+required-features = ["laravel"]
 
 [package.metadata.docs.rs]
 all-features = true

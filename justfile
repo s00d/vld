@@ -134,6 +134,7 @@ msrv:
     probe 1.96 vld-web rama
     probe 1.97 vld-web ntex-4,ntex-compress
     probe 1.97.1 vld-web rig
+    probe 1.99 vld-web laravel
     probe 1.90 vld-openapi utoipa-5,utoipa-6,schemars-0,schemars-1,poem-openapi
     probe 1.90 vld-data "sqlx-0_8,diesel,sqlite,sea-orm-1,with-json,with-chrono,with-uuid,with-rust_decimal,with-bigdecimal,with-time,postgres-array,redis-0,redis-1,redis-aio-tokio,lapin-2,lapin-3,lapin-4,bson-2,bson-3,tokio-postgres,rumqttc,centrifuge,csv,nats,clickhouse"
     probe 1.94 vld-data "sqlx-0_9,postgres,mysql,sqlite"

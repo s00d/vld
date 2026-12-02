@@ -65,7 +65,7 @@ fn every_failing_row_is_reported_with_its_line() {
 
     let dirty = "name,zip,age,admin,score\n\
                  Al,01234,30,true,1\n\
-                 A,123,17,yes,2\n\
+                 A,123,17,maybe,2\n\
                  \"multi\nline\",12345,40,false,x\n\
                  Cy,99999,20,true,3\n";
     let errors = validate_all::<User, _>(reader(dirty)).unwrap_err();
@@ -86,7 +86,7 @@ fn every_failing_row_is_reported_with_its_line() {
     );
     assert_eq!(
         errors[0].record.as_deref(),
-        Some(&["A", "123", "17", "yes", "2"].map(String::from)[..])
+        Some(&["A", "123", "17", "maybe", "2"].map(String::from)[..])
     );
     assert_eq!(errors[1].record.as_ref().unwrap()[0], "multi\nline");
     assert!(

@@ -31,6 +31,7 @@ names the dependency and its `rust-version` when your compiler is older.
 | `vld-web` | `rama` | **1.96** |
 | `vld-web` | `ntex-4` | **1.97** |
 | `vld-web` | `rig` | **1.97.1** |
+| `vld-web` | `laravel` | **1.99** |
 | `vld-data` | every feature except the ones below | 1.90 |
 | `vld-data` | `sqlx-0_9`, `sea-orm-2` | **1.94** |
 

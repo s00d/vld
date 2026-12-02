@@ -72,7 +72,7 @@ fn dotenv_errors() {
     let err = from_dotenv::<Settings>(f.path()).unwrap_err();
     assert!(matches!(err, VldEnvError::Source(_)), "{err}");
 
-    let f = env_file("host=\nPORT=99999\nDEBUG=1\nTAGS=x\nDB__NAME=n\n");
+    let f = env_file("host=\nPORT=99999\nDEBUG=2\nTAGS=x\nDB__NAME=n\n");
     assert_eq!(
         var_issues(from_dotenv::<Settings>(f.path())),
         pairs(&[

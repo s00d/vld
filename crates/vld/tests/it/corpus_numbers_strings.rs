@@ -547,7 +547,7 @@ fn text_coercion() {
     );
 
     let value = json!({"name": coerce_text("x"), "port": coerce_text("0"), "ratio": coerce_text("1.0"),
-        "debug": coerce_text("yes"), "zip": coerce_text("1"), "tags": []});
+        "debug": coerce_text("maybe"), "zip": coerce_text("1"), "tags": []});
     let err = parse_coerced::<Env>(&value).unwrap_err();
     let got: Vec<_> = err
         .issues
@@ -567,4 +567,63 @@ fn text_coercion() {
             (".debug".into(), "invalid_type")
         ]
     );
+}
+
+/// Checkbox words: where the schema expects a boolean, `parse_coerced` reads
+/// `on` / `yes` / `1` as `true` and `off` / `no` / `0` as `false`; anywhere
+/// else they stay what they were.
+#[test]
+fn text_coercion_checkbox_words() {
+    use vld::schema::{coerce_text, parse_coerced};
+    vld::schema! {
+        #[derive(Debug)]
+        struct Form {
+            agree: bool => vld::boolean(),
+            news: Option<bool> => vld::boolean().optional(),
+            nick: String => vld::string(),
+            count: i64 => vld::number().int(),
+            flags: Vec<bool> => vld::array(vld::boolean()),
+        }
+    }
+    let form = |agree: &str, nick: &str, count: &str| {
+        json!({"agree": coerce_text(agree), "nick": coerce_text(nick), "count": coerce_text(count),
+            "flags": [coerce_text("on"), coerce_text("0"), coerce_text("no")]})
+    };
+    for (word, want) in [
+        ("on", true),
+        ("yes", true),
+        ("1", true),
+        ("true", true),
+        ("off", false),
+        ("no", false),
+        ("0", false),
+        ("false", false),
+    ] {
+        let f: Form = parse_coerced(&form(word, "on", "1")).unwrap();
+        assert_eq!(f.agree, want, "{word}");
+        assert_eq!((f.news, f.nick.as_str(), f.count), (None, "on", 1));
+        assert_eq!(f.flags, [true, false, false]);
+    }
+    // A plain `"1"` string (not coerced) counts too; other words, case
+    // variants and other numbers stay errors.
+    let f: Form =
+        parse_coerced(&json!({"agree": "1", "nick": "x", "count": 2, "flags": []})).unwrap();
+    assert!(f.agree);
+    for bad in [
+        json!("ON"),
+        json!("y"),
+        json!(2),
+        json!(-1),
+        json!(0.5),
+        json!(""),
+    ] {
+        let err =
+            parse_coerced::<Form>(&json!({"agree": bad, "nick": "x", "count": 1, "flags": []}))
+                .unwrap_err();
+        assert_eq!(err.issues.len(), 1, "{bad}");
+        assert_eq!(err.issues[0].code.key(), "invalid_type", "{bad}");
+    }
+    // Not a boolean field: `count=on` stays an `invalid_type` number error.
+    let err = parse_coerced::<Form>(&form("on", "x", "on")).unwrap_err();
+    assert_eq!(err.issues[0].code.key(), "invalid_type");
 }
