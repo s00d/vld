@@ -3,7 +3,7 @@
 [![docs.rs](https://img.shields.io/badge/docs-docs.rs-blue?style=for-the-badge)](https://docs.rs/vld-openapi)
 [![Guide](https://img.shields.io/badge/guide-s00d.github.io-blue?style=for-the-badge)](https://s00d.github.io/vld/integrations/openapi/utoipa)
 [![License](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)](https://github.com/s00d/vld/blob/main/LICENSE)
-[![Donate](https://img.shields.io/badge/Donate-Donationalerts-ff4081?style=for-the-badge)](https://www.donationalerts.com/r/s00d88)
+[![Donate](https://img.shields.io/badge/Donate-DALink-ff4081?style=for-the-badge)](https://dalink.to/s00d88)
 
 # vld-openapi
 
@@ -47,7 +47,7 @@ schemars 0.9 (with aide 0.15) were supported up to vld 0.9.x.
 
 ## Support
 
-If vld helps you, you can support it via [DonationAlerts](https://www.donationalerts.com/r/s00d88).
+If vld helps you, you can support it via [DonationAlerts](https://dalink.to/s00d88).
 Bugs and ideas: [issues](https://github.com/s00d/vld/issues).
 
 ## License

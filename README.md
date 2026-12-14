@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)](https://github.com/s00d/vld/blob/main/LICENSE)
 [![GitHub issues](https://img.shields.io/github/issues/s00d/vld?style=for-the-badge)](https://github.com/s00d/vld/issues)
 [![GitHub stars](https://img.shields.io/github/stars/s00d/vld?style=for-the-badge)](https://github.com/s00d/vld/stargazers)
-[![Donate](https://img.shields.io/badge/Donate-Donationalerts-ff4081?style=for-the-badge)](https://www.donationalerts.com/r/s00d88)
+[![Donate](https://img.shields.io/badge/Donate-DALink-ff4081?style=for-the-badge)](https://dalink.to/s00d88)
 
 # vld
 
@@ -101,7 +101,7 @@ See the [contributing guide](https://github.com/s00d/vld/blob/main/CONTRIBUTING.
 
 ## Support
 
-If vld helps you, you can support it via [DonationAlerts](https://www.donationalerts.com/r/s00d88).
+If vld helps you, you can support it via [DonationAlerts](https://dalink.to/s00d88).
 Bugs and ideas: [issues](https://github.com/s00d/vld/issues).
 
 ## License
