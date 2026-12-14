@@ -45,7 +45,7 @@ No feature is on by default; any set can be enabled together.
 
 ## Support
 
-If vld helps you, you can support it via [DonationAlerts](https://dalink.to/s00d88).
+If vld helps you, you can support it via [DALink](https://dalink.to/s00d88).
 Bugs and ideas: [issues](https://github.com/s00d/vld/issues).
 
 ## License

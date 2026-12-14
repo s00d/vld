@@ -63,7 +63,7 @@ supports the newest major of its framework; older majors were supported up to vl
 
 ## Support
 
-If vld helps you, you can support it via [DonationAlerts](https://dalink.to/s00d88).
+If vld helps you, you can support it via [DALink](https://dalink.to/s00d88).
 Bugs and ideas: [issues](https://github.com/s00d/vld/issues).
 
 ## License
